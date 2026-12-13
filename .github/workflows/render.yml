@@ -2,6 +2,9 @@
 # and reads the outcome back from the render-state branch.
 name: render
 
+# the run is named after the job, so a dispatch finds its own run and never a neighbour's
+run-name: ${{ inputs.run_name || format('job-{0}-{1}', inputs.job_id, inputs.queue) }}
+
 on:
   workflow_dispatch:
     inputs:
@@ -30,6 +33,22 @@ on:
         description: "frames per second to render"
         required: false
         default: "60"
+      queue:
+        description: "whose job this is: bot or web (also the run name)"
+        required: false
+        default: "bot"
+      run_name:
+        description: "the run name the bot asked for; falls back to job-<id>-<queue>"
+        required: false
+        default: ""
+      idea:
+        description: "only when the project carries no job.json: the idea slug"
+        required: false
+        default: ""
+      seconds:
+        description: "only when the project carries no job.json: the duration"
+        required: false
+        default: "0"
 
 permissions:
   contents: write        # to write state/job-<id>.json on the render-state branch
@@ -82,6 +101,11 @@ jobs:
         run: |
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
+            --job-file "job.json" \
+            --job-id "${{ inputs.job_id }}" \
+            --queue "${{ inputs.queue }}" \
+            --idea "${{ inputs.idea }}" \
+            --seconds "${{ inputs.seconds }}" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \
