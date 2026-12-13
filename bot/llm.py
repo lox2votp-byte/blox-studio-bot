@@ -1,7 +1,9 @@
-"""OpenRouter: fresh narration, metadata, and new ideas when a key is present.
+"""Text from a model: fresh narration, metadata, and new ideas.
 
-Everything here is optional. With no key, or on any error, the caller falls back to
-the hand-written pool and the idea's own text, so a film never depends on the API.
+Two providers, Gemini first and OpenRouter as the fallback, so a throttled Gemini does
+not stall a film. Everything here is optional: with no key, or on any error, the caller
+falls back to the hand-written pool and the idea's own text, so a film never depends
+on the API.
 """
 import json
 import logging
@@ -13,13 +15,28 @@ from . import config
 log = logging.getLogger(__name__)
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
+GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent")
+
+
+class RateLimited(RuntimeError):
+    """The provider said 429. Never retried on the same provider: the next one serves."""
+
+
+def gemini_model():
+    """The Gemini text model: configured, or the voice model without its -tts suffix."""
+    import re
+
+    named = (getattr(config, "GEMINI_TEXT_MODEL", "") or "").strip()
+    if named:
+        return named
+    return re.sub(r"-tts$", "", str(config.TTS_MODEL or "")).strip()
 
 
 def _free_model():
     return str(config.OPENROUTER_MODEL or "").endswith(":free")
 
 
-def available():
+def openrouter_ready():
     """A key alone is not enough: without an explicit opt-in only free models run."""
     if not config.OPENROUTER_KEY:
         return False
@@ -33,7 +50,86 @@ def available():
     return True
 
 
+def gemini_ready():
+    return bool(config.GEMINI_API_KEY and gemini_model())
+
+
+def providers():
+    """The text providers, best first: Gemini, then OpenRouter. Only the usable ones."""
+    out = []
+    if gemini_ready():
+        out.append(("gemini", gemini_model()))
+    if openrouter_ready():
+        out.append(("openrouter", config.OPENROUTER_MODEL))
+    return out
+
+
+def available():
+    """Any provider at all: with none, the caller falls back to the built-in pool."""
+    return bool(providers())
+
+
+LAST = {"provider": "", "model": ""}
+
+
+def last_provider():
+    """Who served the last call, for a caller that has to say it in its own log line."""
+    return LAST["provider"], LAST["model"]
+
+
 def _chat(messages, max_tokens=900, temperature=0.8):
+    """The first provider that answers serves. A 429 moves on instead of retrying.
+
+    Gemini goes first when its key is there; OpenRouter is the fallback that keeps the
+    film moving while Gemini is throttled. Which one served is written to the log.
+    """
+    chain = providers()
+    if not chain:
+        raise RuntimeError("لا يوجد مزوّد نصي متاح: لا مفتاح Gemini و لا OpenRouter.")
+    reasons = []
+    for name, model in chain:
+        try:
+            text = _gemini_chat(messages, max_tokens, temperature) if name == "gemini" \
+                else _openrouter_chat(messages, max_tokens, temperature)
+            LAST["provider"], LAST["model"] = name, model
+            log.info("llm: served by %s (%s)", name, model)
+            return text
+        except Exception as exc:
+            reasons.append("%s: %s" % (name, exc))
+            log.warning("llm: %s did not answer (%s)%s", name, exc,
+                        ", moving on" if name != chain[-1][0] else "")
+    raise RuntimeError("تعذّر توليد النص: " + "؛ ".join(reasons))
+
+
+def _gemini_chat(messages, max_tokens, temperature):
+    """One Gemini text call. A 429 is final for this provider, not something to retry."""
+    prompt = "\n\n".join(str(m.get("content") or "") for m in messages if m.get("content"))
+    body = json.dumps({
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"maxOutputTokens": int(max_tokens),
+                             "temperature": float(temperature)},
+    }).encode("utf-8")
+    url = GEMINI_URL % gemini_model()
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("x-goog-api-key", config.GEMINI_API_KEY)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:200].decode("utf-8", "replace")
+        if exc.code == 429:
+            raise RateLimited("429 too many requests")
+        raise RuntimeError("HTTP %s: %s" % (exc.code, detail))
+    candidates = payload.get("candidates") or []
+    parts = (((candidates[0] or {}).get("content") or {}).get("parts") or []) if candidates else []
+    text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+    if not text:
+        raise ValueError("the model returned no text")
+    return text.strip()
+
+
+def _openrouter_chat(messages, max_tokens=900, temperature=0.8):
     body = json.dumps({
         "model": config.OPENROUTER_MODEL,
         "messages": messages,
@@ -97,13 +193,13 @@ def write_lines(idea, beats, seconds):
         data = _json_block(_chat([{"role": "user", "content": prompt}], max_tokens=700))
         lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
         if len(lines) != len(beats):
-            log.info("openrouter: %d lines for %d shots, keeping the pool text", len(lines), len(beats))
+            log.info("llm: %d lines for %d shots, keeping the pool text", len(lines), len(beats))
             return None
         if any(len(line.split()) < 3 for line in lines):
             return None
         return lines
     except Exception as exc:
-        log.warning("openrouter lines failed: %s", exc)
+        log.warning("llm lines failed: %s", exc)
         return None
 
 

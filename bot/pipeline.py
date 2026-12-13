@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import checks, config, director, ideas, kit, llm, plan, timing, voice
+from . import checks, config, director, ideas, kit, llm, plan, timing, voice, voices
 
 log = logging.getLogger(__name__)
 
@@ -74,9 +74,14 @@ def prepare_job(job, notify, stills=True):
     proj = director.skeleton(proj, config.RENDER_FPS, fresh=not resuming)
 
     takes = json.loads(job["voice_files"]) if job.get("voice_files") else None
+    # the job's own voice, checked against the catalog; anything unknown falls back to today's
+    asked = job.get("voice")
+    voice_key = voices.normalize(asked) or voices.default_id()
+    if asked and voices.normalize(asked) is None:
+        log.warning("job %s asked for unknown voice %r; using %s", job.get("id"), asked, voice_key)
     notify("الصوت", 8)
     timed, total, _wav = voice.speak(lines, proj, on_step=notify, files=takes,
-                                     voice_key=job.get("voice"))
+                                     voice_key=voice_key)
 
     notify("اللقطات", 30)
     shot_plan = director.finish(idea, beats, proj, timed, total)
@@ -88,6 +93,7 @@ def prepare_job(job, notify, stills=True):
         # remote mode: the stills are rendered by the runner, so only the plan travels
         return {
             "proj": str(proj),
+            "voice": voice_key,
             "stills": [],
             "times": times,
             "lines": [shot_plan["lines"][i] and lines[i] for i in picks],
@@ -110,6 +116,7 @@ def prepare_job(job, notify, stills=True):
             files.append(str(p))
     return {
         "proj": str(proj),
+        "voice": voice_key,
         "stills": files,
         "times": times,
         "lines": [shot_plan["lines"][i] and lines[i] for i in picks],
@@ -180,6 +187,8 @@ def render_job(job, notify):
     meta["fps"] = fps
     meta["beats"] = len(texts)
     meta["engine"] = "voice" if job.get("voice_files") else (job.get("voice") or config.TTS_ENGINE)
+    meta["voice"] = ("his own recording" if job.get("voice_files")
+                     else (voices.normalize(job.get("voice")) or voices.default_id()))
 
     sheet = proj / "check" / "shots.jpg"
     if not sheet.exists():

@@ -91,7 +91,15 @@ class Worker:
         except Exception as exc:
             log.exception("dispatch failed for job %s", job["id"])
             store.finish(job["id"], error="تعذّر إرسال الفيلم إلى الخادم: %s" % exc)
-            await self.bot.send_message(chat_id=job["chat_id"], text=style.remote_failed(str(exc)))
+            from . import points as _points
+
+            back = _points.refund(dict(job))
+            from . import broadcast
+
+            broadcast.film_failed(job["seconds"], back)
+            await self.bot.send_message(
+                chat_id=job["chat_id"],
+                text=style.remote_failed(str(exc), _points.word(back) if back else ""))
             return
         await self.bot.send_message(chat_id=job["chat_id"], text=remote.eta_text())
 
@@ -176,8 +184,16 @@ class Worker:
             stop.set()
             await tick
             store.finish(job["id"], error=str(exc)[:1500])
+            from . import points as _points
+
+            back = _points.refund(dict(job))
+            from . import broadcast
+
+            broadcast.film_failed(job["seconds"], back)
+            extra = ("\n%s أعدنا إليك: %s" % (style.POINTS, _points.word(back))) if back else ""
             await self.bot.send_message(
-                chat_id=job["chat_id"], text="لم يكتمل الفيديو.\n\n%s" % str(exc)[:900]
+                chat_id=job["chat_id"],
+                text="لم يكتمل الفيديو.\n\n%s%s" % (str(exc)[:900], extra),
             )
             self.current = None
             return
@@ -187,6 +203,12 @@ class Worker:
         store.finish(
             job["id"], video=result["video"], sheet=result.get("sheet"), meta=result["meta"]
         )
+        try:
+            from . import broadcast
+
+            broadcast.film(job["seconds"])
+        except Exception:
+            log.debug("channel post skipped", exc_info=True)
         try:
             await deliver.send_result(self.bot, job, result)
             # the film is in the chat now: the progress line has done its job

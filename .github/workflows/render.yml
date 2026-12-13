@@ -3,7 +3,7 @@
 name: render
 
 # the run is named after the job, so a dispatch finds its own run and never a neighbour's
-run-name: ${{ inputs.run_name || format('job-{0}-{1}', inputs.job_id, inputs.queue) }}
+run-name: job-${{ inputs.job_id }}-${{ inputs.queue }}
 
 on:
   workflow_dispatch:
@@ -37,10 +37,6 @@ on:
         description: "whose job this is: bot or web (also the run name)"
         required: false
         default: "bot"
-      run_name:
-        description: "the run name the bot asked for; falls back to job-<id>-<queue>"
-        required: false
-        default: ""
       idea:
         description: "only when the project carries no job.json: the idea slug"
         required: false
@@ -101,6 +97,11 @@ jobs:
         run: |
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
+            --job-file "job.json" \
+            --job-id "${{ inputs.job_id }}" \
+            --queue "${{ inputs.queue }}" \
+            --idea "${{ inputs.idea }}" \
+            --seconds "${{ inputs.seconds }}" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \

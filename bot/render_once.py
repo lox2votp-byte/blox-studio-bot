@@ -3,6 +3,10 @@
     python -m bot.render_once --mode film  --file-id <tg file_id> --chat-id <id> [--note-id N]
     python -m bot.render_once --mode stills --file-id <tg file_id> --chat-id <id> --times 1.2,3.4
 
+The job itself rides in the tarball as job.json, next to the project. The workflow names
+that file (--job-file job.json, inside the unpacked project) and passes --job-id, so a
+runner that somehow got a project without the file still knows which job it holds.
+
 The GitHub Actions workflow calls this. It downloads the project the bot uploaded,
 renders it with the same pipeline functions the bot uses locally, sends the result to
 the chat, and writes the outcome to the state branch so the bot can mirror it.
@@ -20,7 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import config, deliver, hygiene, kit, pipeline, style
+from . import config, deliver, hygiene, kit, pipeline, remote, style
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s", level=logging.INFO)
 # the bot token sits in every request URL: keep httpx and telegram quiet on a runner
@@ -84,8 +88,12 @@ def _gh(method, url, payload=None):
     return json.loads(body) if body.strip() else {}
 
 
-def write_state(job_id, payload):
-    """Commit state/job-<id>.json to the state branch, creating the branch if needed."""
+def write_state(job_id, payload, queue="bot"):
+    """Commit the job's state file to the state branch, creating the branch if needed.
+
+    The queue is in the file name: the bot's poll and the site's watch each read only
+    their own queue, so one film can never finish or fail another.
+    """
     if not (config.GITHUB_TOKEN and config.GITHUB_REPO):
         log.warning("no GITHUB_TOKEN/GITHUB_REPO: state not written")
         return False
@@ -103,7 +111,7 @@ def write_state(job_id, payload):
         except Exception:
             log.warning("could not create the %s branch", branch, exc_info=True)
             return False
-    path = "state/job-%d.json" % int(job_id)
+    path = "%s/%s" % (remote.STATE_DIR, remote.state_name(job_id, queue))
     body = json.dumps(payload, ensure_ascii=False, indent=1)
     url = "%s/contents/%s" % (api, path)
     sha = None
@@ -168,7 +176,7 @@ async def do_stills(bot, job, proj, args):
              "estimate": estimate, "frames": frames, "times": times,
              "lines": lines, "stills_msgs": ids, "at": time.time()}
     if not args.no_state:
-        write_state(job["id"], state)
+        write_state(job["id"], state, _queue(job, args))
     log.info("stills done: %d images, %.0f frames, estimate %.0f s", len(ids), frames, estimate)
 
 
@@ -185,7 +193,8 @@ async def do_film(bot, job, proj, args):
     except Exception as exc:
         log.exception("render failed")
         if not args.no_state:
-            write_state(job["id"], {"phase": "failed", "error": str(exc)[:900], "at": time.time()})
+            write_state(job["id"], {"phase": "failed", "error": str(exc)[:900],
+                                    "at": time.time()}, _queue(job, args))
         if not args.no_send:
             try:
                 await bot.send_message(chat_id=args.chat_id,
@@ -193,18 +202,78 @@ async def do_film(bot, job, proj, args):
             except Exception:
                 log.warning("could not tell the chat", exc_info=True)
         raise
+    sent = None
     if not args.no_send:
-        await deliver.send_result(bot, job, result)
+        if job.get("site"):
+            # a site film goes to the delivery chat as a file, so the site can pull it
+            # back by file id. It never takes the bot's own delivery path, which writes
+            # to whoever the job's chat is.
+            sent = await deliver.send_site_film(bot, job["chat_id"], Path(result["video"]))
+        else:
+            sent = await deliver.send_result(bot, job, result)
         if args.note_id:
             try:
                 await hygiene.drop(bot, args.chat_id, args.note_id)
             except Exception:
                 pass
     if not args.no_state:
+        # the file id is how the site pulls a remotely rendered film back to its own disk
+        file_id = ""
+        try:
+            file_id = getattr(getattr(sent, "video", None), "file_id", "") or ""
+        except Exception:
+            file_id = ""
         write_state(job["id"], {"phase": "done", "video": str(result.get("video") or ""),
+                                "video_file_id": file_id,
                                 "sheet": str(result.get("sheet") or ""),
-                                "meta": result.get("meta"), "at": time.time()})
+                                "meta": result.get("meta"), "at": time.time()},
+                    _queue(job, args))
     log.info("film done: %s", result.get("video"))
+
+
+def read_job(proj, work, job_file="", job_id=0, chat_id=0, times="", fps=0,
+             mode="film", queue="bot", idea="", seconds=0):
+    """The job for this run: the file that travels with the project, or the workflow inputs.
+
+    --job-file may be absolute or a name inside the unpacked project. With no file at all
+    the inputs are enough, so a missing job.json can no longer stop a render, but a film
+    still needs its idea and its duration: without them `render_job` fails minutes in, so
+    the run refuses at the start instead.
+    """
+    wanted = []
+    if job_file:
+        path = Path(job_file)
+        wanted.append(path if path.is_absolute() else Path(proj) / job_file)
+    # then the file in the project itself, then one in the work dir. Never the project's
+    # parent: a work dir can hold more than one project, and the wrong job.json is worse
+    # than none.
+    wanted += [Path(proj) / "job.json", Path(work) / "job.json"]
+    for candidate in wanted:
+        if not candidate.exists():
+            continue
+        try:
+            job = json.loads(candidate.read_text(encoding="utf-8"))
+        except Exception as exc:
+            log.warning("could not read %s: %s", candidate, exc)
+            continue
+        if isinstance(job, dict) and job.get("id"):
+            log.info("job %s read from %s", job["id"], candidate)
+            return job
+    if job_id:
+        if mode == "film" and not (idea and int(seconds or 0)):
+            raise SystemExit(
+                "no job.json for job %s, and no --idea/--seconds: a film cannot be rendered "
+                "without its idea and its duration" % job_id)
+        log.warning("no job.json in the project: job %s comes from the workflow inputs", job_id)
+        return {"id": int(job_id), "chat_id": int(chat_id or 0),
+                "times": [float(t) for t in (times or "").split(",") if t.strip()],
+                "fps": int(fps or 0), "idea": idea, "seconds": int(seconds or 0),
+                "queue": queue, "mode": mode, "source": "workflow inputs"}
+    raise SystemExit("no job.json and no --job-id: the runner does not know which job this is")
+
+
+def _queue(job, args):
+    return (job.get("queue") or getattr(args, "queue", "") or "bot").strip() or "bot"
 
 
 def _minutes(seconds):
@@ -217,7 +286,11 @@ async def amain(argv=None):
     ap.add_argument("--mode", choices=("stills", "film"), required=True)
     ap.add_argument("--file-id", default="", help="Telegram file_id of the project tarball")
     ap.add_argument("--project", default="", help="an already unpacked project directory")
-    ap.add_argument("--job-file", default="", help="job.json inside the tarball")
+    ap.add_argument("--job-file", default="", help="job.json inside the unpacked project")
+    ap.add_argument("--job-id", type=int, default=0, help="the job id, when no file is found")
+    ap.add_argument("--queue", default="bot", help="whose job this is: bot or web")
+    ap.add_argument("--idea", default="", help="the idea slug, when no file is found")
+    ap.add_argument("--seconds", type=int, default=0, help="the duration, when no file is found")
     ap.add_argument("--chat-id", type=int, required=True)
     ap.add_argument("--note-id", type=int, default=0)
     ap.add_argument("--times", default="")
@@ -237,16 +310,9 @@ async def amain(argv=None):
                 raise SystemExit("either --file-id or --project is required")
             archive = await download(bot, args.file_id, work / "project.tar.gz")
             proj = unpack(archive, work)
-        job = {}
-        if args.job_file:
-            job = json.loads(Path(args.job_file).read_text(encoding="utf-8"))
-        else:
-            for candidate in (proj / "job.json", proj.parent / "job.json", work / "job.json"):
-                if candidate.exists():
-                    job = json.loads(candidate.read_text(encoding="utf-8"))
-                    break
-        if not job:
-            raise SystemExit("no job.json: the runner does not know which job this is")
+        job = read_job(proj, work, args.job_file, args.job_id,
+                       args.chat_id, args.times, args.fps,
+                       args.mode, args.queue, args.idea, args.seconds)
         job.setdefault("chat_id", args.chat_id)
         if args.mode == "stills":
             await do_stills(bot, job, proj, args)

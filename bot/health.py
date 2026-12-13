@@ -60,9 +60,13 @@ def check():
 def main():
     problems = check()
     if problems:
-        print("unhealthy: " + "; ".join(problems))
+        from . import __version__ as _v
+
+        print("unhealthy (v%s): %s" % (_v, "; ".join(problems)))
         return 1
-    print("healthy")
+    from . import __version__
+
+    print("healthy (v%s)" % __version__)
     return 0
 
 

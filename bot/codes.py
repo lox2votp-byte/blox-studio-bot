@@ -50,6 +50,8 @@ def group_id():
 
 
 def set_group(chat_id, title=None):
+    """Remember where the free codes go. Callers pass a group; a channel is refused here
+    too, because the codes must never be posted to the public channel."""
     store.set_setting("group_id", str(chat_id))
     if title:
         store.set_setting("group_title", title)
@@ -62,6 +64,12 @@ def mint(points_value=None, minted_by=None, kind="paid"):
     seconds = minutes * 60 if minutes > 0 else 10 * 365 * 24 * 3600
     code = new_code()
     store.code_create(code, 0, seconds, value, 1, minted_by=minted_by, kind=kind)
+    try:
+        from . import broadcast
+
+        broadcast.paid_code(value)
+    except Exception:
+        log.debug("channel post skipped", exc_info=True)
     return code, value
 
 
@@ -91,6 +99,12 @@ def redeem(code, user_id):
     if not store.code_claim(code, user_id):
         return "full", 0, 0
     balance = store.points_add(user_id, row["points"])
+    try:
+        from . import broadcast
+
+        broadcast.code(int(row["points"]), today=store.code_redeemers_today())
+    except Exception:
+        log.debug("channel post skipped", exc_info=True)
     return "ok", int(row["points"]), int(balance)
 
 
@@ -103,9 +117,10 @@ async def _expire(bot, chat_id, message_id, seconds):
 
 
 async def announce(bot, kind="frequent"):
+    """Post one code. True only when Telegram accepted it."""
     gid = group_id()
     if not gid:
-        return
+        return False
     code = create(gid, kind)
     minutes = config.CODE_DAILY_MINUTES if kind == "daily" else config.CODE_MINUTES
     value = config.CODE_DAILY_POINTS if kind == "daily" else config.CODE_POINTS
@@ -119,9 +134,17 @@ async def announce(bot, kind="frequent"):
         )
         store.set_setting("last_%s_code_at" % kind, time.time())
         log.info("%s code posted in %s", kind, gid)
+        try:
+            from . import broadcast
+
+            broadcast.new_code(value, minutes, kind)
+        except Exception:
+            log.debug("channel post skipped", exc_info=True)
         asyncio.create_task(_expire(bot, gid, msg.message_id, int(minutes * 60)))
+        return True
     except Exception as exc:
         log.warning("could not post a code in %s: %s", gid, exc)
+        return False
 
 
 async def daily_loop(bot):
@@ -148,22 +171,36 @@ async def daily_loop(bot):
 
 
 async def loop(bot):
-    """The cadence is measured from the last code actually posted, not from process start.
+    """Post a frequent code on a fixed cadence.
 
-    A restart must not restart the clock: with a box that drops the process every few
-    minutes, a timer reset on every boot means no code ever gets posted.
+    The clock is anchored on this process's own monotonic timer the moment a post
+    starts and succeeds. The stored timestamp is read once, on the first pass, so a
+    restart keeps the cadence instead of restarting it. Reading the store on every pass
+    is what floods: a stale or not-yet-written value makes "interval - elapsed"
+    negative, the sleep drops to its floor, and a 30 second cadence becomes 7 a minute.
     """
+    anchor = None            # monotonic time the last successful post started
     while True:
         try:
-            interval = random.randint(config.CODE_INTERVAL_MIN, config.CODE_INTERVAL_MAX) * 60
-            last = store.get_setting("last_frequent_code_at")
-            try:
-                last = float(last) if last else 0.0
-            except ValueError:
+            # float minutes: 0.5 = 30 s. uniform, so a range like 0.5..1.5 still works
+            interval = random.uniform(config.CODE_INTERVAL_MIN, config.CODE_INTERVAL_MAX) * 60
+            if interval < 10.0:
+                log.warning("CODE_INTERVAL_* works out to %.2f s, clamped to 10 s", interval)
+                interval = 10.0
+            if anchor is None:
                 last = 0.0
-            due = interval - (time.time() - last) if last else 10.0
-            await asyncio.sleep(max(8.0, min(interval, due)))
-            await announce(bot)
+                try:
+                    last = float(store.get_setting("last_frequent_code_at") or 0.0)
+                except (TypeError, ValueError):
+                    last = 0.0
+                due = interval - (time.time() - last) if 0 < last <= time.time() else 10.0
+                wait = max(2.0, min(interval, due))
+            else:
+                wait = max(2.0, interval - (time.monotonic() - anchor))
+            await asyncio.sleep(wait)
+            started = time.monotonic()   # cadence is start to start, not after the send
+            if await announce(bot):
+                anchor = started
         except asyncio.CancelledError:
             raise
         except Exception:

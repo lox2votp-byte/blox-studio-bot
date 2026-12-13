@@ -4,6 +4,7 @@ Every number lives in config, so he can tune the economy without touching code.
 Balances are stored per user id on disk, so a restart never resets anyone.
 """
 import datetime
+import time
 
 from . import config, store, style
 
@@ -75,6 +76,40 @@ def charge(user_id, seconds):
     if is_owner(user_id):
         return 0
     return store.points_spend(user_id, cost_for(seconds))
+
+
+def refund(job, reason=""):
+    """Give back what a failed film cost him. Once per job, and never for the owner."""
+    def field(name, default=None):
+        try:
+            value = job[name]
+        except Exception:
+            value = default
+        return value if value is not None else default
+
+    try:
+        job_id = int(field("id"))
+    except Exception:
+        return 0
+    if store.get_setting("refunded_%d" % job_id):
+        return 0
+    # a site film has no chat and no Telegram user: the account is the payer
+    who = field("user_id") or field("chat_id") or field("web_account")
+    if not who or is_owner(who):
+        return 0
+    try:
+        cost = cost_for(int(field("seconds") or 0))
+    except Exception:
+        cost = 0
+    if cost <= 0:
+        return 0
+    try:
+        who = int(who)
+    except (TypeError, ValueError):
+        who = str(who)          # a site account id like w-1a2b3c4d
+    store.points_add(who, cost)
+    store.set_setting("refunded_%d" % job_id, str(time.time()))
+    return cost
 
 
 def invite_bonus(new_user_id, inviter_id):

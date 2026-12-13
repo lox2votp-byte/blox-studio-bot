@@ -7,6 +7,7 @@ Two engines:
 import asyncio
 import base64
 import io
+import logging
 import json
 import subprocess
 import threading
@@ -38,6 +39,9 @@ def voice_for(key, engine=None):
         return key          # a full id picked from the voice list
     table = VOICES.get(key) or VOICES["calm"]
     return table["gemini"] if engine == "gemini" else table["edge"]
+
+
+log = logging.getLogger(__name__)
 
 
 def _run_with_timeout(fn, seconds, *args):
@@ -89,29 +93,82 @@ def _wav_bytes_to_48k_mono(raw, dst):
     return dst
 
 
-def synth_gemini(text, dst, voice_key=None, engine=None):
+class VoiceRefused(RuntimeError):
+    """The provider said no (429, 401, 403, 400 …). Waiting for a timeout cannot help."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+REFUSALS = ("429", "400", "401", "403", "404", "quota", "rate limit", "exhausted",
+            "permission", "invalid api key", "unauthenticated")
+
+
+def _refusal(exc):
+    """The reason when this error means "no", or "" when it might just be slow."""
+    text = ("%s %s" % (type(exc).__name__, exc)).lower()
+    for needle in REFUSALS:
+        if needle in text:
+            return " ".join(str(exc).split())[:200] or needle
+    return ""
+
+
+def _gemini_client():
+    """A client that makes ONE attempt: the SDK's own retry is the 45-second wait.
+
+    google-genai retries a 429 with backoff by default, so a throttled line sat out the
+    whole timeout before the fallback spoke it. One attempt, then the caller falls back.
+    """
     from google import genai
+    from google.genai import types
+
+    opts = {"api_version": "v1beta",
+            "timeout": int(config.TTS_TIMEOUT_SECONDS * 1000)}
+    try:
+        fields = set(getattr(types.HttpOptions, "model_fields", {}) or {})
+    except Exception:
+        fields = set()
+    try:
+        if "retry_options" in fields and hasattr(types, "RetryOptions"):
+            opts["retry_options"] = types.RetryOptions(attempts=1)
+        elif "retries" in fields:
+            opts["retries"] = 1
+    except Exception:
+        pass
+    return genai.Client(http_options=opts)
+
+
+def synth_gemini(text, dst, voice_key=None, engine=None):
+    from google import genai  # noqa: F401 - the client helper needs the package
 
     # a hung voice call must not hold the queue: fail, then speak it with the fallback
-    client = genai.Client(http_options={"api_version": "v1beta",
-                                        "timeout": int(config.TTS_TIMEOUT_SECONDS * 1000)})
-    interaction = client.interactions.create(
-        model=config.TTS_MODEL,
-        input=[
-            {
-                "type": "user_input",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": text,
-                        "annotations": [{"type": "speech_metadata", "style": config.TTS_STYLE}],
-                    }
-                ],
-            }
-        ],
-        response_format={"type": "audio"},
-        generation_config={"speech_config": [{"voice": voice_for(voice_key, engine)}]},
-    )
+    client = _gemini_client()
+    try:
+        interaction = client.interactions.create(
+            model=config.TTS_MODEL,
+            input=[
+                {
+                    "type": "user_input",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": text,
+                            "annotations": [{"type": "speech_metadata",
+                                             "style": config.TTS_STYLE}],
+                        }
+                    ],
+                }
+            ],
+            response_format={"type": "audio"},
+            generation_config={"speech_config": [{"voice": voice_for(voice_key, engine)}]},
+        )
+    except Exception as exc:
+        refused = _refusal(exc)
+        if refused:
+            # no, not "slow": stop here, the fallback speaks this line right away
+            raise VoiceRefused(refused) from exc
+        raise
     data = None
     audio = getattr(interaction, "output_audio", None)
     if audio is not None:
@@ -158,6 +215,14 @@ def _silence(seconds):
 
 def speak(lines, proj, on_step=None, files=None, voice_key=None):
     """lines: list of text. files: his own recordings, one per line, in order."""
+    from . import voices
+
+    asked = voice_key
+    voice_key = voices.normalize(voice_key) or voices.normalize(config.TTS_VOICE) or None
+    if asked and voice_key and asked.strip().lower() != voice_key.lower():
+        import logging
+
+        logging.getLogger("bot.voice").info("voice %r is not in the catalog; using %s", asked, voice_key)
     vo = Path(proj) / "vo"
     vo.mkdir(parents=True, exist_ok=True)
     engine = engine_for(voice_key)
@@ -182,18 +247,29 @@ def speak(lines, proj, on_step=None, files=None, voice_key=None):
             _silent_clip(dst, 0.42 * len(text.split()))
             clips.append(dst)
             continue
+        spoken_by = engine
         try:
             if engine == "gemini":
                 _run_with_timeout(synth_gemini, config.TTS_TIMEOUT_SECONDS,
                                   text, dst, voice_key, engine)
             else:
                 synth_edge(text, dst, voice_key, engine)
-        except Exception:
+        except Exception as exc:
             if engine != "gemini":
                 raise
             # quota, outage or a rejected key must not kill the job: speak it with
             # the built-in engine and say so in the log
+            spoken_by = "edge"
+            refused = getattr(exc, "reason", "") or _refusal(exc)
+            if refused:
+                # the provider said no: it will say no to the next line too, so this
+                # film is spoken by the built-in voice from here instead of paying the
+                # same wait once per line
+                log.info("gemini refused (%s); the rest of this film uses the built-in voice",
+                         refused)
+                engine = "edge"
             synth_edge(text, dst, None, "edge")
+        log.info("voice line %d/%d spoken by %s", i + 1, len(lines), spoken_by)
         side.write_text(text, encoding="utf-8")
         clips.append(dst)
 

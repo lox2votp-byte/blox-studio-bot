@@ -27,58 +27,133 @@ def _slug(title, n):
     return "gen-%s-%d" % (base or "idea", n)
 
 
-def generate(count=6):
-    """Write validated idea files into content/generated. Returns how many landed."""
-    if not llm.available():
-        return 0
-    marks = {loc: sorted(kit.marks_for(config.KIT_DIR, loc)[0]) for loc in LOCATIONS}
-    marks = {k: v for k, v in marks.items() if v}
-    cast = sorted(kit.cast_available(config.KIT_DIR))
-    monsters = sorted(kit.monsters_available(config.KIT_DIR))
-    if not marks or not cast:
-        return 0
-    prompt = (
+def vocabulary(kit_dir=None):
+    """Every location the kit really has, with its look and its own marks.
+
+    Read from the kit itself, never described in prose: a model told "upper" for the
+    picture house writes "upper", and the film dies two hours into a render.
+    """
+    out = {}
+    for loc, blurb in LOCATIONS.items():
+        marks, look = kit.marks_for(kit_dir or config.KIT_DIR, loc)
+        if marks:
+            out[loc] = {"marks": sorted(marks), "look": look, "blurb": blurb}
+    return out
+
+
+def _prompt(count, vocab, cast, monsters):
+    rows = []
+    for loc, item in vocab.items():
+        rows.append("- %s: %s · العلامات المسموحة: %s"
+                    % (loc, item["blurb"], ", ".join(item["marks"])))
+    return (
         "أنت كاتب أفكار أفلام رعب قصيرة عمودية (30 ثانية) بالعربية الفصحى.\n"
         "اكتب %d أفكار أصلية، كل فكرة داخل مكان واحد من هذه الأماكن فقط:\n%s\n\n"
         "الشخصيات المتاحة: %s\nالمخلوقات المتاحة (اختيارية): %s\n\n"
         "كل فكرة: قاعدة واضحة تُقال في السطر الأول، وتفصيل مادي واحد يتغير معناه في النهاية، "
         "و6 أسطر فصحى قصيرة (5 إلى 12 كلمة للسطر)، بلا أسماء أعلام.\n"
+        "الأماكن و علاماتها مأخوذة من محرك الرندر: استخدم اسم المكان و اسم العلامة كما هما "
+        "بالضبط، و لا تخترع اسمًا غير مذكور.\n"
         "أعد JSON فقط:\n"
         "{\"ideas\": [{\"title\": \"...\", \"location\": \"breakwater\", \"rule\": \"...\", "
         "\"blurb\": \"المكان: ... القاعدة: ... ما يحدث: ...\", \"cast\": \"cableTech\", "
         "\"monster\": \"veilWidow\" أو null, \"lines\": [\"...\", \"...\", \"...\", \"...\", \"...\", \"...\"]}]}"
-    ) % (count, "\n".join("- %s: %s" % (k, v) for k, v in marks.items()), ", ".join(cast), ", ".join(monsters))
+    ) % (count, "\n".join(rows), ", ".join(cast), ", ".join(monsters))
 
-    try:
-        data = llm._json_block(llm._chat([{"role": "user", "content": prompt}], max_tokens=2600, temperature=0.95))
-    except Exception as exc:
-        log.warning("idea generation failed: %s", exc)
-        return 0
 
-    out_dir = config.CONTENT_DIR / "generated"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written = 0
-    for raw in data.get("ideas", [])[:count]:
+def _repair_prompt(prompt, problems, vocab):
+    """The second ask: the same brief, plus exactly what was wrong, and the real names."""
+    names = "\n".join("- %s: %s" % (loc, ", ".join(item["marks"])) for loc, item in vocab.items())
+    return (
+        "%s\n\n"
+        "جوابك السابق رُفض لهذه الأسباب:\n%s\n\n"
+        "أسماء العلامات المسموحة لكل مكان، كما هي في المحرك:\n%s\n\n"
+        "أعد كتابة الأفكار بحيث لا تظهر أي علامة غير هذه، و أعد JSON فقط."
+        % (prompt, "\n".join("- %s" % p for p in problems[:6]), names)
+    )
+
+
+def _accept(data, vocab, cast, monsters, out_dir, count, written, problems):
+    """Validate what came back, write what passes, collect why the rest did not."""
+    for raw in (data.get("ideas") or [])[:count]:
         try:
-            loc = raw["location"]
-            if loc not in marks:
+            loc = raw.get("location")
+            if loc not in vocab:
+                problems.append("unknown location %r" % (loc,))
                 continue
             lines = [str(x).strip() for x in raw.get("lines", [])][:6]
             if len(lines) != 6:
+                problems.append("%s: needs exactly 6 lines, got %d" % (loc, len(lines)))
                 continue
             monster = raw.get("monster") if raw.get("monster") in monsters else None
-            idea = _assemble(raw, loc, lines, marks[loc], monster, cast)
-            problems = director.check_marks(idea, config.KIT_DIR)
-            if problems:
-                log.info("generated idea rejected (%s): %s", raw.get("title"), problems[:2])
+            idea = _assemble(raw, loc, lines, vocab[loc]["marks"], monster, cast)
+            found = director.check_marks(idea, config.KIT_DIR)
+            if found:
+                problems.extend(found)
                 continue
             written += 1
             path = out_dir / (_slug(str(raw.get("title", "")), written) + ".json")
             path.write_text(json.dumps(idea, ensure_ascii=False, indent=1), encoding="utf-8")
         except Exception as exc:
-            log.info("generated idea skipped: %s", exc)
-    log.info("openrouter: wrote %d generated ideas", written)
+            problems.append("could not assemble one idea: %s" % exc)
     return written
+
+
+def generate(count=6):
+    """Write validated idea files into content/generated.
+
+    Returns {"written": n, "provider": ..., "error": ...}: never a bare zero, so the
+    caller can say what actually happened instead of "the provider did not answer".
+    """
+    result = {"written": 0, "provider": "", "error": ""}
+    if not llm.available():
+        result["error"] = "لا يوجد مزوّد نصي متاح: لا مفتاح Gemini و لا OpenRouter."
+        return result
+    vocab = vocabulary()
+    cast = sorted(kit.cast_available(config.KIT_DIR))
+    monsters = sorted(kit.monsters_available(config.KIT_DIR))
+    if not vocab or not cast:
+        # the kit is what the vocabulary comes from: without it, no idea can be checked
+        result["error"] = ("لا يوجد كيت رندر في %s: منه تُقرأ أسماء الأماكن و العلامات، "
+                           "فلا يمكن كتابة فكرة صالحة." % config.KIT_DIR)
+        log.warning("idea generation skipped: no kit at %s", config.KIT_DIR)
+        return result
+
+    prompt = _prompt(count, vocab, cast, monsters)
+    out_dir = config.CONTENT_DIR / "generated"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    problems, written = [], 0
+    try:
+        text = llm._chat([{"role": "user", "content": prompt}], max_tokens=2600, temperature=0.95)
+        result["provider"] = "%s/%s" % llm.last_provider()
+        written = _accept(llm._json_block(text), vocab, cast, monsters, out_dir, count,
+                          written, problems)
+    except Exception as exc:
+        problems.append("the first answer failed: %s" % exc)
+        log.warning("idea generation failed: %s", exc)
+
+    if written == 0 and problems:
+        # one repair attempt, with the rejection fed back: the model can fix a name it
+        # got wrong, but only if it is told which name
+        log.info("idea generation rejected: %s; retrying once with the reasons", problems[:3])
+        try:
+            text = llm._chat([{"role": "user", "content": _repair_prompt(prompt, problems, vocab)}],
+                             max_tokens=2600, temperature=0.7)
+            result["provider"] = "%s/%s" % llm.last_provider()
+            written = _accept(llm._json_block(text), vocab, cast, monsters, out_dir, count,
+                              written, problems)
+        except Exception as exc:
+            problems.append("the repair answer failed: %s" % exc)
+            log.warning("idea repair failed: %s", exc)
+
+    result["written"] = written
+    if written:
+        log.info("idea generation: %d idea(s) written by %s", written, result["provider"])
+    else:
+        result["error"] = "لم تُقبل أي فكرة: %s" % "؛ ".join(problems[:3] or ["جواب فارغ"])
+        log.warning("idea generation produced nothing via %s: %s",
+                    result["provider"] or "no provider", problems[:3] or ["empty answer"])
+    return result
 
 
 def _assemble(raw, loc, lines, marks, monster, cast):

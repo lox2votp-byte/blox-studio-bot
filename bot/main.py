@@ -15,7 +15,10 @@ from telegram.ext import (
     filters,
 )
 
-from . import botlog, codes, combinator, config, health, hygiene, kit, limits, points, remote, style, idea_gen, ideas, llm, plan, recording, samples, store, voice, voices, worker
+from . import __version__
+from . import botlog, codes, combinator, config, gate, health, hygiene, kit, limits, points, remote, style, idea_gen, ideas, llm, plan, recording, samples, store, voice, voices, worker
+from .webapp import auth as webauth, db as webdb, tg as webtg
+from .webapp import start as start_webapp
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s", level=logging.INFO)
 # httpx logs the full request URL at INFO, and the bot token sits in that URL
@@ -24,49 +27,52 @@ logging.getLogger("telegram").setLevel(logging.WARNING)
 log = logging.getLogger("bot")
 
 
-async def member_state(context, user_id):
-    """(state, detail): state is True/False/None. None means the bot could not check."""
-    gid = codes.group_id()
-    if not config.REQUIRE_GROUP or not gid:
-        return True, None
-    try:
-        m = await context.bot.get_chat_member(chat_id=gid, user_id=user_id)
-        return m.status in ("member", "administrator", "creator", "restricted"), None
-    except Exception as exc:
-        return None, str(exc)
+def _same_chat(one, other):
+    return gate.same_chat(one, other)
 
 
-async def join_button(context):
-    gid = codes.group_id()
-    try:
-        chat = await context.bot.get_chat(gid)
-        link = chat.invite_link
-        if not link:
-            link = (await context.bot.create_chat_invite_link(chat_id=gid)).invite_link
-        return InlineKeyboardMarkup([[InlineKeyboardButton("انضم إلى المجموعة", url=link,
-                                                           style="primary")]])
-    except Exception:
-        return None
+def activation_checks(chat):
+    """Does the activation bot own the membership check for this chat?"""
+    return gate.activation_checks(chat)
+
+
+async def membership(context, user_id):
+    """(missing, detail): every required chat the person is not in, not just the first."""
+    return await gate.missing(user_id)
+
+
+async def gate_keyboard(context, missing):
+    """One named button per missing chat with its own link, then a single «تحققت»."""
+    rows = []
+    for item in await gate.describe_all(missing):
+        if item.get("url"):
+            rows.append([InlineKeyboardButton(item["label"], url=item["url"], style="primary")])
+        else:
+            log.warning("gate: no link for %s", item.get("chat"))
+    rows.append([InlineKeyboardButton("تحققت", callback_data="gate:check", style="success")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def guard(update, context):
-    """Open to everyone by default; a whitelist is used only when one is configured.
+    """Every private-chat entry point passes here: /start, taps, and typed requests.
 
-    Fairness comes from the caps in limits.py, not from a closed door.
+    REQUIRED_CHATS empty means the gate is off. A failed check lets the person
+    through: a Telegram hiccup must not lock him out of his own films.
     """
     user = update.effective_user
     if not user:
         return False
     if update.effective_chat and update.effective_chat.type != "private":
         return False         # silence in groups: only the code is ever posted there
-    state, detail = await member_state(context, user.id)
-    if state is False:
-        markup = await join_button(context)
-        await update.effective_message.reply_text(style.refusal_group(), reply_markup=markup)
-        return False
-    if state is None:
-        log.warning("cannot check group membership: %s", detail)
-        await update.effective_message.reply_text(style.refusal_member_check())
+    if gate.enabled():
+        state = await gate.report(user.id)
+        if state.get("detail"):
+            log.warning("gate: %s", state["detail"])
+        elif not state["ok"]:
+            await update.effective_message.reply_text(
+                style.gate(len(state["missing"])),
+                reply_markup=await gate_keyboard(context, state["missing"]))
+            return False
     if not config.ALLOWED:
         return True
     if user.id in config.ALLOWED or config.LOCAL_TEST_ALLOW_ANY:
@@ -76,6 +82,31 @@ async def guard(update, context):
         "هذا البوت مخصّص لمستخدمين محدّدين الآن."
     )
     return False
+
+
+async def on_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """«تحققت»: re-check, and only then carry on into the normal start flow."""
+    query = update.callback_query
+    user = query.from_user
+    state = await gate.report(user.id)
+    missing, detail = state.get("missing") or [], state.get("detail")
+    if detail:
+        await query.answer(style.gate_retry(), show_alert=True)
+        return
+    if missing:
+        await query.answer("لم تكتمل الشروط بعد.", show_alert=True)
+        try:
+            await query.edit_message_reply_markup(
+                reply_markup=await gate_keyboard(context, missing))
+        except Exception:
+            pass
+        return
+    await query.answer("تم التحقق.")
+    try:
+        await query.edit_message_text(style.gate_ok())
+    except Exception:
+        pass
+    await start(update, context)
 
 
 def menu_keyboard(user):
@@ -202,23 +233,31 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     # an invite link carries the inviter's id: the new user's first /start pays them once
     inviter = None
+    web_token = None
     if context.args:
-        try:
-            inviter = int(str(context.args[0]).strip())
-        except ValueError:
-            inviter = None
+        arg = str(context.args[0]).strip()
+        if arg.startswith("web_"):
+            # the site asked this person to prove the phone is theirs
+            web_token = arg[4:]
+            store.set_pref(user.id, "web_link", web_token)
+        else:
+            try:
+                inviter = int(arg)
+            except ValueError:
+                inviter = None
     if inviter:
         bonus = points.invite_bonus(user.id, inviter)
         if bonus:
             log.info("invite bonus: %s point(s) to %s", bonus, inviter)
+    if web_token:
+        await update.effective_message.reply_text(
+            style.web_share_number(), reply_markup=contact_keyboard())
     points.grant_if_due(user.id)
     catalog = ideas.catalog()
     if not catalog:
         await update.effective_message.reply_text("لا توجد أفكار في مجلد content/ideas.")
         return
-    username = getattr(context.bot, "username", None)
-    link = ("https://t.me/%s?start=%d" % (username, user.id)) if username else None
-    store.set_pref(user.id, "link", link or "")
+    link = await invite_link(context, user.id)
     # one live menu on screen: the previous one is deleted, never left orphaned above
     prev = store.get_pref(user.id, "menu_msg", 0)
     if prev:
@@ -228,8 +267,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     caption = style.welcome_caption(
         balance_text,
         points.word(config.POINTS_DAILY_GRANT),
-        link or "",
+        link,
         points.word(config.POINTS_INVITE_BONUS),
+        site=config.SITE_URL,
+        activation=config.ACTIVATION_BOT_USERNAME,
     )
     # prefs are text, so "0" is truthy: compare the value, never its truthiness
     first_time = str(store.get_pref(user.id, "welcomed", "0")) != "1"
@@ -264,6 +305,27 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     store.set_pref(user.id, "menu_msg", msg.message_id)
 
 
+async def invite_link(context, user_id):
+    """The person's own invite link, built now from the bot's username.
+
+    It used to be saved once at /start. When the username was not known at that moment
+    the saved value stayed empty for good, and the welcome showed the label with nothing
+    under it. Built at send time, it is either a real link or no line at all.
+    """
+    username = getattr(context.bot, "username", None)
+    if not username:
+        try:
+            me = await context.bot.get_me()
+            username = getattr(me, "username", None)
+        except Exception:
+            log.warning("could not read the bot's username for the invite link", exc_info=True)
+            username = None
+    link = ("https://t.me/%s?start=%d" % (username, user_id)) if username else ""
+    if link:
+        store.set_pref(user_id, "link", link)
+    return link or store.get_pref(user_id, "link", "") or ""
+
+
 async def me_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Balance, daily grant and the invite link live here, so /start stays a clean list."""
     if not await guard(update, context):
@@ -271,10 +333,13 @@ async def me_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     points.grant_if_due(user.id)
     balance_text = "غير محدود" if points.is_owner(user.id) else points.word(points.balance(user.id))
-    link = store.get_pref(user.id, "link", "") or ""
+    link = await invite_link(context, user.id)
     await update.effective_message.reply_text(
         style.welcome((user.first_name or "صديقي").strip(), balance_text,
-                      points.word(config.POINTS_DAILY_GRANT), link, user.id)
+                      points.word(config.POINTS_DAILY_GRANT), link, user.id,
+                      bonus_text=points.word(config.POINTS_INVITE_BONUS),
+                      site=config.SITE_URL,
+                      activation=config.ACTIVATION_BOT_USERNAME)
         + "\n\n" + style.identity(user.id, (user.first_name or "").strip()),
         parse_mode="HTML", disable_web_page_preview=True)
 
@@ -324,8 +389,24 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "بدأ إنشاء هذا الفيديو، ولا يمكن إيقافه في المنتصف. انتظر قليلاً."
         )
         return
-    store.cancel(active["id"])
-    await update.effective_message.reply_text("أُلغي الفيديو %d من الانتظار." % active["id"])
+    canceled = store.cancel(active["id"])
+    if not canceled:
+        # the film moved on between the read and the cancel: say so instead of claiming it
+        await update.effective_message.reply_text(
+            "لم يُلغَ شيء: الفيلم %d ليس في الانتظار الآن." % active["id"])
+        return
+    back = points.refund(canceled)
+    try:
+        from . import broadcast
+
+        broadcast.refunded(back)
+    except Exception:
+        log.debug("channel post skipped", exc_info=True)
+    text = "أُلغي الفيلم %d." % active["id"]
+    if back:
+        who = active.get("user_id") or active["chat_id"]
+        text += "\nأعدنا إليك %s.\nرصيدك: %s" % (points.word(back), points.word(points.balance(who)))
+    await update.effective_message.reply_text(text)
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -355,6 +436,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 try:
                     made = await asyncio.wait_for(
                         asyncio.to_thread(idea_gen.generate, ideas.PAGE_SIZE), timeout=6)
+                    made = int((made or {}).get("written") or 0)
                 except Exception:
                     made = 0
             if not made:
@@ -423,7 +505,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await hygiene.drop_many(context.bot, chat, prep.get("stills_msgs"))
         if remote.enabled():
             await query.edit_message_text(
-                "استلمت الموافقة. الفيلم راح للخادم، ونرسل لك الفيديو هنا ملي يسالي."
+                "استلمت الموافقة. ذهب الفيلم إلى الخادم، ونرسل لك الفيديو هنا عند الانتهاء."
             )
         else:
             await query.edit_message_text(
@@ -498,7 +580,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "«%s» · %d ثانية · %d أسطر.\n\n"
             "أرسل %d رسائل صوتية بالترتيب: رسالة واحدة لكل سطر، بنفس الرقم.\n"
             "لا تقرأ الأرقام، فقط السطر نفسه.\n\n%s\n\n"
-            "عندما تنتهي، عيّر على «تم، اصنع الفيديو»."
+            "عندما تنتهي، اضغط «تم، اصنع الفيديو»."
             % (idea["title"], seconds, len(lines), len(lines), script_text(lines)),
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("تم، اصنع الفيديو", callback_data="vd:%d" % index)],
@@ -603,7 +685,7 @@ async def on_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     total = len(session["lines"])
     if len(session["files"]) >= total:
         await update.effective_message.reply_text(
-            "وصلت كل الأسطر (%d). عيّر على «تم، اصنع الفيديو» في الرسالة السابقة." % total
+            "وصلت كل الأسطر (%d). اضغط «تم، اصنع الفيديو» في الرسالة السابقة." % total
         )
         return
     media = update.effective_message.voice or update.effective_message.audio
@@ -628,21 +710,72 @@ async def on_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     else:
         await update.effective_message.reply_text(
-            "استلمت السطر %d من %d. اكتمل التسجيل، عيّر على «تم، اصنع الفيديو»."
+            "استلمت السطر %d من %d. اكتمل التسجيل، اضغط «تم، اصنع الفيديو»."
             % (count, total)
         )
 
 
 
 async def on_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """The bot works out its own group from the update; nobody types a chat id."""
+    """The bot works out its own group from the update; nobody types a chat id.
+
+    Only a group or a supergroup can become the codes destination. A channel is a
+    different kind of chat, and letting one through sends the free codes to the public
+    channel: the promotion event arrives here too, so the check is on the type.
+    """
     chat = update.effective_chat
-    if not chat or chat.type == "private":
+    if not chat or chat.type not in ("group", "supergroup"):
+        if chat and chat.type == "channel":
+            log.info("ignored a message from channel %s (%s): the codes group is a group",
+                     chat.id, chat.title)
         return
     known = codes.group_id()
     if known != chat.id:
         codes.set_group(chat.id, chat.title)
         log.info("group saved: %s (%s)", chat.id, chat.title)
+
+
+def contact_keyboard():
+    """One button, one tap: Telegram hands us the number it has verified itself."""
+    from telegram import KeyboardButton, ReplyKeyboardMarkup
+
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton("📱 شارك رقمي", request_contact=True)]],
+        resize_keyboard=True, one_time_keyboard=True)
+
+
+async def on_contact(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Bind this chat to a phone number, so the site can send it a login code."""
+    if not await guard(update, context):
+        return
+    from telegram import ReplyKeyboardRemove
+
+    user = update.effective_user
+    message = update.effective_message
+    contact = getattr(message, "contact", None)
+    if contact is None:
+        return
+    if contact.user_id and contact.user_id != user.id:
+        await message.reply_text(style.web_contact_other(),
+                                 reply_markup=ReplyKeyboardRemove())
+        return
+    phone = webauth.from_contact(contact.phone_number)
+    if not webauth.valid(phone):
+        await message.reply_text(style.web_contact_bad(), reply_markup=ReplyKeyboardRemove())
+        return
+    token = str(store.get_pref(user.id, "web_link", "") or "")
+    if token:
+        ok, why = webdb.link_use(token, phone, user.id, update.effective_chat.id,
+                                 user.full_name, user.username)
+        store.set_pref(user.id, "web_link", "")
+        if not ok:
+            await message.reply_text(style.web_contact_mismatch(), reply_markup=ReplyKeyboardRemove())
+            return
+    else:
+        webdb.bind(user.id, update.effective_chat.id, phone, user.full_name, user.username)
+    log.info("web: phone bound for user %s", user.id)
+    await message.reply_text(style.web_contact_ok(webauth.mask(phone)),
+                             reply_markup=ReplyKeyboardRemove())
 
 
 async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -652,7 +785,14 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not chat or not member:
         return
     status = member.new_chat_member.status if member.new_chat_member else None
-    if chat.type != "private" and status in ("member", "administrator"):
+    if chat.type not in ("group", "supergroup"):
+        # a promotion to channel administrator lands here too: it must never take over
+        # the codes destination, or the free codes go out in the public channel
+        if status in ("member", "administrator"):
+            log.info("ignored a promotion in %s (%s): the codes group is a group, not a channel",
+                     chat.id, chat.title)
+        return
+    if status in ("member", "administrator"):
         if codes.group_id() != chat.id:
             codes.set_group(chat.id, chat.title)
             log.info("group saved from my_chat_member: %s (%s)", chat.id, chat.title)
@@ -682,9 +822,22 @@ async def code_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def on_error(update, context):
+    """A crash must answer him, never die silently like a typo in a handler would."""
+    log.exception("handler failed", exc_info=context.error)
+    msg = getattr(update, "effective_message", None) if update else None
+    if msg is None:
+        return
+    try:
+        await msg.reply_text(style.crash())
+    except Exception:
+        pass
+
+
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update, context):
         return
+    chat = update.effective_chat.id
     text = update.effective_message.text or ""
     log.info("text from %s: %r", update.effective_user.id, text[:60])
     if store.get_pref(chat, "await_code", 0):
@@ -735,7 +888,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat.id
     if store.active_count(chat) >= 2:
         await update.effective_message.reply_text(
-            "عندك فيديوان في الانتظار. انتظر واحداً منهما أو أرسل /cancel."
+            "لديك فيديوان في الانتظار. انتظر واحداً منهما أو أرسل /cancel."
         )
         return
     job_id = store.enqueue(chat, update.effective_user.id, idea["slug"], int(seconds))
@@ -745,6 +898,25 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "تم: «%s» · %d ثانية · رقم الفيديو %d.%s\nسيبدأ الآن."
         % (idea["title"], seconds, job_id, extra)
     )
+
+
+async def post_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Owner only: one note, posted to the public channel as he wrote it."""
+    user = update.effective_user
+    if not points.is_owner(user.id):
+        await update.effective_message.reply_text(style.refusal_owner_only())
+        return
+    text = " ".join(context.args or []).strip()
+    if not text:
+        await update.effective_message.reply_text("اكتب النص بعد الأمر: /post نص الرسالة")
+        return
+    from . import broadcast
+
+    if broadcast.update(text):
+        await update.effective_message.reply_text("تم إرسال المنشور إلى القناة.")
+    else:
+        await update.effective_message.reply_text(
+            "القناة غير مفعّلة: عيّن CHANNEL_ID في البيئة أولًا.")
 
 
 def main():
@@ -782,20 +954,34 @@ def main():
         asyncio.create_task(codes.daily_loop(application.bot))
         # warm the voice list and the first samples off the event loop
         asyncio.create_task(asyncio.to_thread(voices.catalog))
+        try:
+            start_webapp(application, asyncio.get_running_loop())
+        except Exception:
+            log.exception("web: the site did not start; the bot keeps working")
+        try:
+            from .activate import start as start_activation
+
+            start_activation()
+        except Exception:
+            log.exception("activation bot: did not start")
 
     app.post_init = post_init
+    app.add_error_handler(on_error)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("me", me_cmd))
     app.add_handler(CommandHandler("status", status))
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CommandHandler("code", code_cmd))
+    app.add_handler(CommandHandler("post", post_cmd))
+    app.add_handler(CallbackQueryHandler(on_gate, pattern=r"^gate:check$"))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND, on_group))
+    app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, on_voice))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
-    log.info("bot up; %s, kit %s", ("whitelist of %d" % len(config.ALLOWED)) if config.ALLOWED else "open to everyone", config.KIT_DIR)
+    log.info("bot up v%s; %s, kit %s", __version__, ("whitelist of %d" % len(config.ALLOWED)) if config.ALLOWED else "open to everyone", config.KIT_DIR)
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 

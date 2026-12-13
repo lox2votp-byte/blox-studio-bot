@@ -60,6 +60,24 @@ def engine_of(key):
     return "gemini" if config.GEMINI_API_KEY else "edge"
 
 
+async def _list_edge():
+    """Every Arabic voice the built-in engine offers, asked of the engine itself."""
+    import edge_tts
+
+    listed = await edge_tts.list_voices()
+    out = []
+    for item in listed:
+        name = item.get("ShortName") or ""
+        locale = item.get("Locale") or ""
+        if not name or not locale.startswith("ar-"):
+            continue
+        gender = "امرأة" if (item.get("Gender") or "").lower().startswith("f") else "رجل"
+        out.append({"key": name, "label": "%s · صوت %s" % (_AREA.get(locale, locale), gender)})
+    if not out:
+        raise RuntimeError("the engine listed no Arabic voice")
+    return out
+
+
 def _edge_catalog():
     path = config.SAMPLE_DIR / "voices.json"
     data = None
@@ -77,6 +95,65 @@ def _edge_catalog():
             log.warning("could not list the engine voices: %s", exc)
             data = [{"key": "ar-SA-HamedNeural", "label": "سعودي · صوت رجل"}]
     return data
+
+
+# the three friendly names the bot's own picker uses, mapped in voice.py
+SHORT = {"calm", "clear", "female"}
+
+_AREA = {
+    "ar-SA": "سعودي", "ar-EG": "مصري", "ar-MA": "مغربي", "ar-DZ": "جزائري",
+    "ar-TN": "تونسي", "ar-LY": "ليبي", "ar-AE": "إماراتي", "ar-QA": "قطري",
+    "ar-KW": "كويتي", "ar-BH": "بحريني", "ar-OM": "عماني", "ar-JO": "أردني",
+    "ar-LB": "لبناني", "ar-SY": "سوري", "ar-IQ": "عراقي", "ar-PS": "فلسطيني",
+    "ar-YE": "يمني", "ar-SD": "سوداني",
+}
+
+
+def ids():
+    """Every voice id the pipeline can actually speak with."""
+    return [item["key"] for item in catalog()]
+
+
+def default_id():
+    """Today's voice: TTS_VOICE when it is a real id, otherwise the first one."""
+    wanted = (config.TTS_VOICE or "").strip()
+    return normalize(wanted) or (ids()[0] if ids() else None)
+
+
+def normalize(key):
+    """A usable voice id, or None. Accepts a full id in any case, or calm/clear/female."""
+    if key is None:
+        return None
+    text = str(key).strip()
+    if not text:
+        return None
+    if text in SHORT:
+        return text
+    for item in catalog():
+        if item["key"] == text:
+            return item["key"]
+    low = text.lower()
+    for item in catalog():
+        if item["key"].lower() == low:
+            return item["key"]
+    return None
+
+
+def describe():
+    """What a web form needs to draw a voice picker: id, label, engine, gender, accent."""
+    out = []
+    for item in catalog():
+        label_text = item["label"]
+        engine = item.get("engine") or "edge"
+        gender = "male" if "رجل" in label_text else ("female" if "امرأة" in label_text else "")
+        accent = ""
+        for code, name in ACCENTS.items():
+            if name in label_text:
+                accent = code
+                break
+        out.append({"id": item["key"], "label": label_text, "engine": engine,
+                    "gender": gender, "accent": accent})
+    return out
 
 
 def label(key):

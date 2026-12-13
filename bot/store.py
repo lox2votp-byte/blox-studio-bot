@@ -127,6 +127,13 @@ def get_pref(chat_id, key, default=None):
 
 
 def enqueue(chat_id, user_id, idea, seconds, note_id=None, voice_files=None, voice=None):
+    """Queue a film. `voice` is checked against the catalog; unknown ids are dropped."""
+    from . import voices as _voices
+
+    voice = _voices.normalize(voice) or None
+    from . import broadcast
+
+    broadcast.film_started(seconds)
     with _db() as conn:
         cur = conn.execute(
             "INSERT INTO jobs(chat_id,user_id,idea,seconds,note_id,voice_files,voice,created) "
@@ -152,11 +159,14 @@ def get(job_id):
         return dict(row) if row else None
 
 
+# the web front keeps its own statuses in the same table: a film is a film
+ACTIVE = "('queued','running','awaiting','webprep','web','webrunning','remote')"
+
+
 def active_for(chat_id):
     with _db() as conn:
         row = conn.execute(
-            "SELECT * FROM jobs WHERE chat_id=? AND status IN ('queued','running') "
-            "ORDER BY id LIMIT 1",
+            "SELECT * FROM jobs WHERE chat_id=? AND status IN %s ORDER BY id LIMIT 1" % ACTIVE,
             (chat_id,),
         ).fetchone()
         return dict(row) if row else None
@@ -165,7 +175,7 @@ def active_for(chat_id):
 def active_count(chat_id):
     with _db() as conn:
         return conn.execute(
-            "SELECT count(*) FROM jobs WHERE chat_id=? AND status IN ('queued','running')",
+            "SELECT count(*) FROM jobs WHERE chat_id=? AND status IN %s" % ACTIVE,
             (chat_id,),
         ).fetchone()[0]
 
@@ -203,10 +213,11 @@ def set_remote(job_id, phase):
 
 
 def remote_jobs():
+    """Plain dicts: the poll loop and the refund read keys with .get()."""
     with _db() as conn:
-        return conn.execute(
+        return [dict(row) for row in conn.execute(
             "SELECT * FROM jobs WHERE status='remote' ORDER BY id"
-        ).fetchall()
+        ).fetchall()]
 
 
 def set_awaiting(job_id, prep, note_id=None):
@@ -417,6 +428,16 @@ def code_uses_today(user_id, kind="frequent"):
         return int(row[0]) if row else 0
 
 
+def code_redeemers_today():
+    """How many different people redeemed any code today. A count, never a list."""
+    with _db() as conn:
+        _ensure_codes(conn)
+        row = conn.execute(
+            "SELECT count(DISTINCT user_id) FROM code_uses "
+            "WHERE date(ts, 'unixepoch', 'localtime') = date('now', 'localtime')").fetchone()
+        return int(row[0]) if row else 0
+
+
 def code_claim(code, user_id):
     """One transaction: either this user gets a slot or the code is full."""
     with _db() as conn:
@@ -459,15 +480,22 @@ def finish(job_id, video=None, sheet=None, meta=None, error=None):
 
 
 def cancel(job_id):
+    """Cancel a waiting film and return its row, or None when there was nothing to cancel.
+
+    Returning the row is what lets the caller refund the attempts and say what happened;
+    False used to hide both.
+    """
     with _db() as conn:
-        row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
-        if not row or row["status"] != "queued":
-            return False
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        # "remote" is a film on a runner: canceling it here stops us mirroring it, which is
+        # the only stop we have without calling GitHub. A local "running" render is left be.
+        if not row or row["status"] not in ("queued", "remote"):
+            return None
         conn.execute(
             "UPDATE jobs SET status='canceled', finished=?, step='canceled' WHERE id=?",
             (time.time(), job_id),
         )
-        return True
+        return dict(row)
 
 
 def requeue_stale():

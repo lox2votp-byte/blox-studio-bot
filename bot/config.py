@@ -68,13 +68,23 @@ CODE_EVENING_HOUR = _i("CODE_EVENING_HOUR", 20)
 # one person cannot farm the frequent codes all day
 FREQ_CODE_DAILY_LIMIT = _i("FREQ_CODE_DAILY_LIMIT", 20)
 CODE_WINNERS = _i("CODE_WINNERS", 3)
-CODE_INTERVAL_MIN = _i("CODE_INTERVAL_MIN", 20)
-CODE_INTERVAL_MAX = _i("CODE_INTERVAL_MAX", 40)
+# a float: 0.5 means every 30 seconds, 1.5 every 90 seconds, 20 every 20 minutes
+CODE_INTERVAL_MIN = _f("CODE_INTERVAL_MIN", 0.5)
+CODE_INTERVAL_MAX = _f("CODE_INTERVAL_MAX", 0.5)
 # paid codes: he sells points outside the bot and hands over a single-use code
 PAID_CODE_POINTS = _i("PAID_CODE_POINTS", 100)
 PAID_CODE_PRICE = _s("PAID_CODE_PRICE", "6")
 PAID_CODE_MINUTES = _i("PAID_CODE_MINUTES", 0)   # 0 = never expires
 # the group gate: a user must be a member of his group before making films
+# the chats a person must be in before using the bot: @channel or -100..., comma
+# separated. Empty means the gate is off.
+REQUIRED_CHATS = [p.strip() for p in _s("REQUIRED_CHATS").replace(" ", "").split(",")
+                  if p.strip()]
+# which of those chats the activation bot checks instead of the film bot. It matters for a
+# channel the film bot is not an admin in: getChatMember fails there, and a failed check
+# lets everyone through. The activation bot is the channel's admin, so it can answer.
+GATE_ACTIVATION_CHATS = [p.strip() for p in
+                         _s("GATE_ACTIVATION_CHATS").replace(" ", "").split(",") if p.strip()]
 REQUIRE_GROUP = _s("REQUIRE_GROUP", "1") in ("1", "true", "yes")
 POINTS_INVITE_BONUS = _i("POINTS_INVITE_BONUS", 5)
 POINTS_COST = _s("POINTS_COST", "20:1,30:2,40:3")
@@ -97,8 +107,17 @@ DB_PATH = Path(_s("DB_PATH", str(ROOT / "jobs.sqlite3"))).resolve()
 CONTENT_DIR = Path(_s("CONTENT_DIR", str(ROOT / "content"))).resolve()
 # the welcome photo: sent once, with the welcome text as its caption
 WELCOME_IMAGE = Path(_s("WELCOME_IMAGE", str(ROOT / "assets" / "welcome.jpg"))).resolve()
+# the site's address, in the welcome block and in every channel post. WEB_BASE_URL wins,
+# so a new domain is one variable; the fallback only keeps the link from disappearing.
+SITE_URL = (_s("WEB_BASE_URL", "").strip().rstrip("/")
+            or "https://blox-studio-bot.fadehost.app")
+# the bot that issues accounts: named in the welcome so a new person knows where to go
+ACTIVATION_BOT_USERNAME = _s("ACTIVATION_BOT_USERNAME", "").strip().lstrip("@")
 
 GEMINI_API_KEY = _s("GEMINI_API_KEY")
+# the Gemini model that writes text (idea, script, metadata). Empty = derived from the
+# voice model by dropping its -tts suffix, so Gemini stays first without extra config.
+GEMINI_TEXT_MODEL = _s("GEMINI_TEXT_MODEL")
 OPENROUTER_KEY = _s("OPENROUTER_API_KEY")
 OPENROUTER_MODEL = _s("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
 # paid models are off unless he says otherwise; the key itself should also carry a
@@ -135,10 +154,13 @@ GITHUB_REPO = _s("GITHUB_REPO")
 GITHUB_WORKFLOW = _s("GITHUB_WORKFLOW", "render.yml")
 GITHUB_REF = _s("GITHUB_REF_NAME", "main")
 RENDER_STATE_BRANCH = _s("RENDER_STATE_BRANCH", "render-state")
-# the private chat where the project tarball is handed to the runner
+# where the project tarball is handed to the runner: any non-zero id the bot can post
+# to, a private chat, a group or a channel. Its shape is never checked.
 RENDER_LOG_CHAT_ID = _i("RENDER_LOG_CHAT_ID", 0)
 RENDER_ETA_MIN = _i("RENDER_ETA_MIN", 45)
-RENDER_TIMEOUT_MIN = _i("RENDER_TIMEOUT_MIN", 180)
+RENDER_TIMEOUT_MIN = _i("RENDER_TIMEOUT_MIN", 60)
+# a film on a runner is not a worker on this box: it gets the runner's own ceiling
+RENDER_WEB_TIMEOUT_MIN = _i("RENDER_WEB_TIMEOUT_MIN", 360)
 RENDER_POLL_SECONDS = _i("RENDER_POLL_SECONDS", 20)
 
 RENDER_PROFILE = _s("RENDER_PROFILE", "normal").strip().lower()
