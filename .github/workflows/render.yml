@@ -101,7 +101,6 @@ jobs:
         run: |
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
-            --job-file "job.json" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \
