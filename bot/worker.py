@@ -29,6 +29,13 @@ class Worker:
             health.beat()
             job = store.next_queued()
             if not job:
+                # an idle runner is when the stock is cheapest to refill
+                try:
+                    from . import stock as _stock
+
+                    _stock.replenish()
+                except Exception:
+                    log.debug("replenish skipped", exc_info=True)
                 await asyncio.sleep(TICK)
                 continue
             try:
@@ -209,6 +216,13 @@ class Worker:
             broadcast.film(job["seconds"])
         except Exception:
             log.debug("channel post skipped", exc_info=True)
+        try:
+            from . import stock as _stock
+
+            if _stock.is_stock_job(job["id"]):
+                _stock.add(job, result.get("video") or "")
+        except Exception:
+            log.warning("could not add job %s to the stock", job["id"], exc_info=True)
         try:
             await deliver.send_result(self.bot, job, result)
             # the film is in the chat now: the progress line has done its job

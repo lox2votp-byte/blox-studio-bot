@@ -165,6 +165,13 @@ RENDER_WEB_TIMEOUT_MIN = _i("RENDER_WEB_TIMEOUT_MIN", 360)
 WEB_PREVIEW = _s("WEB_PREVIEW", "1") in ("1", "true", "yes")
 # five shots: about 35-50 seconds of rendering, and enough to judge the film
 WEB_PREVIEW_SHOTS = _i("WEB_PREVIEW_SHOTS", 5)
+# ready-made films: a small stock, refilled by his own kit, never downloaded
+STOCK_ON = _s("STOCK_ON", "1") in ("1", "true", "yes")
+STOCK_TARGET = _i("STOCK_TARGET", 5)
+STOCK_VOICE = _s("STOCK_VOICE", "")
+# what one stock film is assumed to cost on a runner, and the stock's own monthly slice
+STOCK_FILM_MINUTES = _i("STOCK_FILM_MINUTES", 60)
+STOCK_BUDGET_MIN = _i("STOCK_BUDGET_MIN", 600)
 RENDER_POLL_SECONDS = _i("RENDER_POLL_SECONDS", 20)
 
 RENDER_PROFILE = _s("RENDER_PROFILE", "normal").strip().lower()

@@ -117,6 +117,9 @@ def menu_keyboard(user):
     else:
         rows.append([InlineKeyboardButton("شراء محاولات", callback_data="buy", style="success")])
     rows.append([InlineKeyboardButton("استبدال الكود", callback_data="redeem", style="primary")])
+    if config.STOCK_ON:
+        rows.append([InlineKeyboardButton("فيديوهات جاهزة", callback_data="stock:get",
+                                          style="success")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -516,6 +519,38 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(
                 "بدأ الرندر الكامل. سأحدّث هذه الرسالة كل نصف دقيقة، وسأرسل الفيديو عند الانتهاء."
             )
+        return
+
+    if data.startswith("stock:get"):
+        from . import stock as _stock
+
+        if _stock.taken_by(query.from_user.id):
+            await query.edit_message_text(
+                "أخذت فيلمك الجاهز. لكل شخص فيلم واحد من المخزون، و الأفلام تتجدد.")
+            return
+        film = _stock.take(query.from_user.id)
+        if not film:
+            await query.edit_message_text(
+                "لا يوجد فيلم جاهز الآن. نجدد المخزون قريبًا، أو أنشئ فيلمك من الأفكار.")
+            return
+        sent = None
+        try:
+            with open(film["path"], "rb") as fh:
+                sent = await context.bot.send_video(
+                    chat_id=chat, video=fh, supports_streaming=True,
+                    caption="🎁 فيلم جاهز من %s\n🎥 %d ثانية" % (BRAND, int(film["seconds"])))
+        except Exception:
+            log.warning("could not send a stock film", exc_info=True)
+        if sent is None:
+            # hand it back: a film nobody received is not a film taken
+            _stock.release(film["id"])
+            await query.edit_message_text("تعذّر إرسال الفيلم الآن. جرّب بعد قليل.")
+            return
+        await query.edit_message_text("🎁 هذا فيلمك الجاهز. لكل شخص فيلم واحد، و نجدّد المخزون.")
+        try:
+            _stock.replenish()
+        except Exception:
+            log.debug("replenish failed", exc_info=True)
         return
 
     if data.startswith("wstart:") or data.startswith("wback:"):
