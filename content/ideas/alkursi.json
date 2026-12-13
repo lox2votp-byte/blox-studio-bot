@@ -1,0 +1,261 @@
+{
+ "slug": "alkursi",
+ "title": "الدرجة الزائدة",
+ "location": "tenementStairs",
+ "rule": "في درج العمارة القديمة درجة زائدة لا تُرى إلا في الليل.",
+ "beds": [
+  "hum",
+  "wind"
+ ],
+ "monster": {
+  "id": "veilWidow",
+  "mark": "upper",
+  "off": [
+   0.6,
+   0,
+   -1.2
+  ],
+  "rot": 0.4,
+  "alert": [
+   0.15,
+   0.85
+  ]
+ },
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 5.0,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9,
+   "up": 3.2,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.6,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  },
+  "lookup": {
+   "mode": "behind",
+   "back": 10,
+   "up": 2.2,
+   "move": [
+    0,
+    1.6,
+    -1.2
+   ],
+   "deg": 46,
+   "ap": 0.0014,
+   "tgtMove": [
+    0,
+    2.2,
+    0
+   ]
+  }
+ },
+ "beats": [
+  {
+   "text": "في درج العمارة القديمة درجةٌ زائدة، لا تُرى إلا في الليل.",
+   "essential": true,
+   "cam": "wide",
+   "look": "ironBlue",
+   "sfx": "hum",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     0.4,
+     0,
+     1.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.14
+    }
+   }
+  },
+  {
+   "text": "عدَدتُها سبعاً، وكل مرة أجدها ثمانياً.",
+   "essential": false,
+   "cam": "near",
+   "look": "ironBlue",
+   "sfx": "steps",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     -0.6,
+     0,
+     0.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hx": 0.18
+    }
+   }
+  },
+  {
+   "text": "قالت الطبيبة: لا تُعِدَّها مرة أخرى.",
+   "essential": false,
+   "cam": "face",
+   "look": "windowWarm",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "landing",
+    "off": [
+     0,
+     0,
+     0.6
+    ],
+    "rot": 0.72,
+    "pose": {
+     "e": "worried",
+     "hy": 0.1
+    }
+   }
+  },
+  {
+   "text": "من يعيد العدّ يجد الدرجة تحت قدميه.",
+   "essential": true,
+   "cam": "lookup",
+   "look": "ironBlue",
+   "alert": [
+    0.1,
+    0.35
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "landing",
+    "off": [
+     0.3,
+     0,
+     0.9
+    ],
+    "rot": 2.9,
+    "pose": {
+     "e": "scared",
+     "hx": -0.1
+    }
+   }
+  },
+  {
+   "text": "سمعتُ وطأة خطوة فوق رأسي، ولم يكن هناك أحد.",
+   "essential": false,
+   "cam": "lookup",
+   "look": "ironBlue",
+   "alert": [
+    0.3,
+    0.75
+   ],
+   "sfx": "steps",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "landing",
+    "off": [
+     0,
+     0,
+     0.4
+    ],
+    "rot": 2.9,
+    "pose": {
+     "e": "scared",
+     "hy": 0.22
+    }
+   }
+  },
+  {
+   "text": "على الدرجة الزائدة كتبتُ اسمي بالطبشور.",
+   "essential": true,
+   "cam": "near",
+   "look": "windowWarm",
+   "alert": [
+    0.6,
+    1.0
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     -0.2,
+     0,
+     1.0
+    ],
+    "rot": 3.1,
+    "pose": {
+     "e": "determined",
+     "hx": 0.2
+    }
+   }
+  },
+  {
+   "text": "وفي الليل عدّيتُ الدرج مرة أخرى، فكانت هناك درجة لا أعرفها.",
+   "essential": true,
+   "cam": "wide",
+   "look": "paperDay",
+   "alert": [
+    0.0,
+    0.0
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     0.4,
+     0,
+     1.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "shock",
+     "hy": 0.1
+    }
+   }
+  }
+ ],
+ "meta": {
+  "title": "الدرجة الزائدة — لا تَعُدّها",
+  "description": "درج قديم فيه درجة واحدة زيادة، ما تبان غير بالليل. طبيبة المستوصف عدّتها، والعدّ ما بقاش يتوقف. {seconds} ثانية.",
+  "hashtags": [
+   "#الدرجة_الزايدة",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "blurb": "المكان: درج عمارة قديمة. القاعدة: درجة زائدة لا تُرى إلا ليلاً. ما يحدث: من يعدّها يجدها تحت قدميه.",
+ "durations": [
+  25,
+  30,
+  40
+ ],
+ "order": 3,
+ "place": "درج عمارة قديمة",
+ "happens": "وفي الليل عدّيتُ الدرج مرة أخرى، فكانت هناك درجة لا أعرفها."
+}

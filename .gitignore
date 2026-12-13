@@ -1,0 +1,6 @@
+.venv/
+projects/
+*.sqlite3
+logs/
+heartbeat.json
+node_modules/

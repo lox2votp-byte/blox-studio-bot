@@ -1,0 +1,298 @@
+{
+ "slug": "almanara",
+ "title": "المنارة",
+ "location": "breakwater",
+ "rule": "منارة في الميناء لم تنطفئ قط، وحارسها لم يُرَ يوماً.",
+ "beds": [
+  "waves",
+  "wind"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.6,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.6,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  },
+  "approach": {
+   "mode": "behind",
+   "back": 9,
+   "up": 3.4,
+   "move": [
+    0,
+    0,
+    -2.0
+   ],
+   "deg": 44,
+   "ap": 0.0016
+  },
+  "lamp": {
+   "mode": "face",
+   "dist": 5.6,
+   "side": -1.5,
+   "up": 0.9,
+   "deg": 36,
+   "ap": 0.0016,
+   "move": [
+    -0.4,
+    0,
+    -1.0
+   ]
+  },
+  "two": {
+   "mode": "pair",
+   "dir": [
+    0.85,
+    0.55
+   ],
+   "deg": 44,
+   "ap": 0.0012,
+   "move": [
+    -0.6,
+    0.2,
+    -0.9
+   ]
+  }
+ },
+ "beats": [
+  {
+   "text": "في الميناء منارة لم تنطفئ قط.",
+   "essential": true,
+   "cam": "wide",
+   "look": "brineMoon",
+   "lantern": 0.95,
+   "sfx": "waves",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     -0.56,
+     0,
+     -2.0
+    ],
+    "rot": 2.95,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.06
+    }
+   }
+  },
+  {
+   "text": "حارسها لم يُرَ يوماً.",
+   "essential": false,
+   "cam": "lamp",
+   "look": "brineMoon",
+   "lantern": 0.92,
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     -0.4,
+     0,
+     -4.0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.06
+    }
+   }
+  },
+  {
+   "text": "صعدتُ إلى الأعلى لأشكره.",
+   "essential": false,
+   "cam": "approach",
+   "look": "brineMoon",
+   "lantern": 0.95,
+   "sfx": "steps",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     -8.0
+    ],
+    "rot": 3.05,
+    "pose": {
+     "e": "neutral",
+     "hx": -0.1
+    },
+    "walk": [
+     5.5,
+     0.45
+    ]
+   }
+  },
+  {
+   "text": "على الطريق، كان ظلي يمشي قبلي.",
+   "essential": false,
+   "cam": "approach",
+   "look": "brineMoon",
+   "lantern": 0.7,
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     -13.0
+    ],
+    "rot": 3.1,
+    "pose": {
+     "e": "worried",
+     "hy": 0.12
+    },
+    "walk": [
+     4.5,
+     0.32
+    ]
+   }
+  },
+  {
+   "text": "وجدتُ رجلاً واقفاً في الغرفة العلوية.",
+   "essential": true,
+   "cam": "two",
+   "look": "brineMoon",
+   "lantern": 0.92,
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lantern",
+    "off": [
+     1.52,
+     -1.28,
+     3.55
+    ],
+    "rot": -2.67,
+    "pose": {
+     "e": "worried",
+     "hy": 0.2,
+     "hx": -0.06
+    }
+   },
+   "other": {
+    "cast": "watchman",
+    "mark": "lantern",
+    "off": [
+     -0.58,
+     -1.27,
+     1.75
+    ],
+    "rot": 0.45,
+    "pose": {
+     "e": "blank",
+     "hx": 0.09
+    },
+    "overrides": {
+     "face": "blank",
+     "shirt": "#444b48"
+    }
+   }
+  },
+  {
+   "text": "لم يكن له وجه، كان ضوءاً فقط.",
+   "essential": true,
+   "cam": "face",
+   "look": "brineMoon",
+   "lantern": 0.72,
+   "other": {
+    "cast": "watchman",
+    "mark": "lantern",
+    "off": [
+     -0.51,
+     -1.25,
+     1.92
+    ],
+    "rot": 0.25,
+    "pose": {
+     "e": "blank",
+     "hx": -0.05,
+     "hy": 0.12
+    },
+    "overrides": {
+     "face": "blank",
+     "shirt": "#444b48"
+    }
+   }
+  },
+  {
+   "text": "قال: كنت أنتظرك، لتُشعلها من جديد.",
+   "essential": true,
+   "cam": "two",
+   "look": "brineMoon",
+   "lantern": 0.35,
+   "sfx": "click",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lantern",
+    "off": [
+     1.24,
+     -1.28,
+     3.24
+    ],
+    "rot": -2.2,
+    "pose": {
+     "e": "shock",
+     "hy": 0.06
+    }
+   },
+   "other": {
+    "cast": "watchman",
+    "mark": "lantern",
+    "off": [
+     -0.53,
+     -1.28,
+     1.7
+    ],
+    "rot": 0.18,
+    "pose": {
+     "e": "blank",
+     "hx": -0.05
+    },
+    "overrides": {
+     "face": "blank",
+     "shirt": "#444b48"
+    }
+   }
+  }
+ ],
+ "meta": {
+  "title": "المنارة — في الميناء منارة لم تنطفئ قط",
+  "description": "حارسها لم يُرَ يوماً. صعد بطلنا ليشكره، فوجد من ينتظر أن يُشعلها من جديد. فيلم قصير {seconds} ثانية داخل ميناء ليلي، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#المنارة",
+   "#قصص_قصيرة",
+   "#رعب_ليلي",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "durations": [
+  20,
+  25,
+  30
+ ],
+ "blurb": "المكان: منارة الميناء ليلاً. القاعدة: لم تنطفئ قط، وحارسها لم يُرَ. ما يحدث: من ينتظرك في الأعلى بلا وجه.",
+ "order": 1,
+ "place": "رصيف الميناء",
+ "happens": "قال: كنت أنتظرك، لتُشعلها من جديد."
+}

@@ -1,0 +1,10 @@
+{
+  "lang": "en",
+  "engine": "kokoro",
+  "voice": "am_liam",
+  "speed": 1.12,
+  "maxGap": 0.28,
+  "fps": 60,
+  "lufs": -14,
+  "true_peak": -1.8
+}

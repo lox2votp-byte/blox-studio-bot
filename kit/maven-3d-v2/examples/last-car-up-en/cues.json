@@ -1,0 +1,16 @@
+{
+  "duck_db": -16,
+  "cues": [
+    {"t": 0.0, "file": "LIB:water/windy_sea.wav", "gain": -12, "max": 4.2, "fade": 1.2, "note": "sea wind over the clifftop town"},
+    {"t": "word:cable", "file": "LIB:foley/mk-3076_ship_hull_creak.wav", "gain": -11, "max": 2.4, "fade": 0.6, "note": "the cable car groans"},
+    {"t": "word:midnight+0.2", "file": "LIB:tension/mk-1066_classic_clock_gong.wav", "gain": -6, "max": 2.4, "fade": 1.0, "note": "the clock hits 12"},
+    {"t": "cut:4", "file": "LIB:nature/graveyard_wind.wav", "gain": -12, "max": 4.4, "fade": 1.2, "note": "cemetery wind"},
+    {"t": "cut:5+0.38", "file": "LIB:electric/electricity_buzz.wav", "gain": -16, "max": 0.3, "fade": 0.08, "note": "lamp flicker in the empty car"},
+    {"t": "cut:6+0.05", "file": "LIB:foley/mk-3076_ship_hull_creak.wav", "off": 2.0, "gain": -10, "max": 1.6, "fade": 0.5, "note": "car starts back up"},
+    {"t": "cut:7", "file": "LIB:tension/heartbeat_impact.wav", "gain": -12, "max": 1.6, "fade": 0.6, "note": "someone inside"},
+    {"t": "cut:10+1.0", "file": "LIB:foley/mk-2980_metal_hit_factory.wav", "gain": -13, "max": 0.7, "fade": 0.2, "note": "car docks"},
+    {"t": "cut:11", "file": "LIB:impacts/bass_hit.wav", "gain": -12, "max": 0.9, "note": "reaction"},
+    {"t": "cut:13+0.05", "file": "LIB:foley/mk-1534_metallic_door_sliding.wav", "gain": -9, "max": 1.6, "fade": 0.3, "note": "the door slides open"},
+    {"t": "word:on#2+0.3", "file": "LIB:impacts/horror_hit.wav", "gain": -7, "max": 2.4, "fade": 0.8, "note": "end sting"}
+  ]
+}

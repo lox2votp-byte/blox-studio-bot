@@ -1,0 +1,9 @@
+{
+  "duck_db": -18,
+  "cues": [
+    {"t": 0.08, "file": "LIB:cinematic/bell_strike.wav", "gain": -12, "max": 1.1, "note": "distant canal bell"},
+    {"t": "word:three", "file": "LIB:cinematic/bell_strike.wav", "gain": -8, "max": 1.2, "note": "the extra bell"},
+    {"t": "word:striking", "file": "LIB:foley/mk-2980_metal_hit_factory.wav", "gain": -11, "max": 0.6, "note": "pipe contact"},
+    {"t": "word:opened+0.18", "file": "LIB:foley/mk-1122_metal_click.wav", "gain": -11, "max": 0.3, "fade": 0.08, "note": "gate latch"}
+  ]
+}

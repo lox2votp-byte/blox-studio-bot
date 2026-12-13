@@ -1,0 +1,203 @@
+{
+ "slug": "aldaw",
+ "title": "الضوء السابع",
+ "location": "breakwater",
+ "rule": "المنارة تُشعل سبع مرات كل ليلة، والسابعة لا يراها أحد.",
+ "blurb": "المكان: منارة الميناء. القاعدة: سبعة أضواء كل ليلة، والسابع بلا شاهد. ما يحدث: يُشعل ضوء ثامن فوق بيتك.",
+ "durations": [
+  15,
+  20,
+  25
+ ],
+ "beds": [
+  "waves",
+  "wind"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "المنارة تُشعل سبع مرات كل ليلة، والسابعة لا يراها أحد.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "عدَدتُ الأضواء مع الحارس: ستة فقط.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "قال: السابع لك وحدك.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lantern",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "في الليلة التالية أُشعل ضوءٌ ثامن.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lantern",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "كان يسقط على سطح بيتي.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lantern",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "خرجتُ، فوجدتُ الباب مفتوحاً، والمنارة مطفأة.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  }
+ ],
+ "meta": {
+  "title": "الضوء السابع — المنارة تُشعل سبع مرات كل ليلة، والسابعة لا يراها أحد",
+  "description": "المكان: منارة الميناء. القاعدة: سبعة أضواء كل ليلة، والسابع بلا شاهد. ما يحدث: يُشعل ضوء ثامن فوق بيتك. فيلم قصير {seconds} ثانية داخل breakwater، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#الضوء_السابع",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "رصيف الميناء",
+ "happens": "خرجتُ، فوجدتُ الباب مفتوحاً، والمنارة مطفأة."
+}

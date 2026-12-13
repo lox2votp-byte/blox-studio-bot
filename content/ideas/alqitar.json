@@ -1,0 +1,255 @@
+{
+ "slug": "alqitar",
+ "title": "آخر قطار",
+ "location": "nightPlatform",
+ "rule": "آخر قطار في هذه المحطة لا يتوقف إلا لمن ماتوا.",
+ "beds": [
+  "hum",
+  "wind"
+ ],
+ "monster": {
+  "id": "knuckleWalker",
+  "mark": "tunnel",
+  "off": [
+   0.4,
+   0.2,
+   1.6
+  ],
+  "rot": 0.2,
+  "alert": [
+   0.0,
+   0.8
+  ]
+ },
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.4,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.6,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  },
+  "near": {
+   "mode": "behind",
+   "back": 8.5,
+   "up": 3.2,
+   "move": [
+    0,
+    0,
+    -1.4
+   ],
+   "deg": 40,
+   "ap": 0.0022
+  },
+  "lookout": {
+   "mode": "face",
+   "dist": 5.6,
+   "side": -1.5,
+   "up": 0.9,
+   "deg": 42,
+   "ap": 0.0014,
+   "move": [
+    -1.2,
+    0,
+    -1.6
+   ]
+  }
+ },
+ "beats": [
+  {
+   "text": "آخر قطار في هذه المحطة لا يتوقف إلا لمن ماتوا.",
+   "essential": true,
+   "cam": "wide",
+   "look": "signalNight",
+   "sfx": "hum",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "platform",
+    "off": [
+     -1.2,
+     0,
+     1.4
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.16
+    }
+   }
+  },
+  {
+   "text": "الرصيف خالٍ، والمسافرون يقفون صفاً بلا حقائب.",
+   "essential": false,
+   "cam": "near",
+   "look": "signalNight",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "bench",
+    "off": [
+     1.0,
+     0,
+     -0.4
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hy": -0.12
+    }
+   }
+  },
+  {
+   "text": "قالت المُحصّلة: لا تشترِ تذكرة، أنت لست منهم.",
+   "essential": false,
+   "cam": "near",
+   "look": "sodium",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "platform",
+    "off": [
+     0.2,
+     0,
+     0.6
+    ],
+    "rot": 3.2,
+    "pose": {
+     "e": "worried",
+     "hx": 0.1
+    }
+   }
+  },
+  {
+   "text": "الضوء الأخير في نهاية الرصيف بدأ يقترب.",
+   "essential": true,
+   "cam": "lookout",
+   "look": "signalNight",
+   "alert": [
+    0.0,
+    0.4
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "platform",
+    "off": [
+     -0.8,
+     0,
+     1.0
+    ],
+    "rot": 3.1,
+    "pose": {
+     "e": "scared",
+     "hy": 0.18
+    }
+   }
+  },
+  {
+   "text": "نظرتُ إلى يدي، فوجدتُ الطين عليها.",
+   "essential": false,
+   "cam": "near",
+   "look": "sodium",
+   "alert": [
+    0.4,
+    0.6
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "bench",
+    "off": [
+     0.6,
+     0,
+     0.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "scared",
+     "hx": 0.24
+    }
+   }
+  },
+  {
+   "text": "القطار وقف، وفُتح باب واحد فقط.",
+   "essential": true,
+   "cam": "lookout",
+   "look": "signalNight",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "platform",
+    "off": [
+     -0.4,
+     0,
+     0.8
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "shock",
+     "hy": 0.1
+    }
+   }
+  },
+  {
+   "text": "قالت: اركب. قلتُ: أنا لم أمت. قالت: لا يهم.",
+   "essential": true,
+   "cam": "wide",
+   "look": "signalNight",
+   "alert": [
+    0.9,
+    1.0
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "platform",
+    "off": [
+     -1.0,
+     0,
+     1.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "shock",
+     "hy": -0.06
+    }
+   }
+  }
+ ],
+ "meta": {
+  "title": "آخر قطار — لا يتوقف إلا لمن ماتوا",
+  "description": "محطة خاوية، مُحصّلة، وقطار أخير ما كيوقفش لغير الموتى. {seconds} ثانية من الرعب الهادي.",
+  "hashtags": [
+   "#آخر_قطار",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "durations": [
+  25,
+  30,
+  40
+ ],
+ "blurb": "المكان: رصيف محطة مهجورة. القاعدة: آخر قطار لا يتوقف إلا لمن ماتوا. ما يحدث: يُفتح باب واحد فقط.",
+ "order": 4,
+ "place": "رصيف محطة مهجورة",
+ "happens": "قالت: اركب. قلتُ: أنا لم أمت. قالت: لا يهم."
+}

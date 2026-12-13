@@ -1,0 +1,24 @@
+[Unit]
+Description=Telegram 3D short bot (maven-3d-v2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tg3d
+WorkingDirectory=/opt/tg3d-bot
+EnvironmentFile=/opt/tg3d-bot/.env
+# run.py is the supervisor: it restarts the bot and logs why. systemd restarts run.py.
+ExecStart=/opt/tg3d-bot/.venv/bin/python /opt/tg3d-bot/run.py
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=45
+# a render is CPU bound; keep it polite but let it use the cores
+Nice=5
+PrivateTmp=false
+StandardOutput=append:/opt/tg3d-bot/logs/bot.log
+StandardError=append:/opt/tg3d-bot/logs/bot.log
+
+[Install]
+WantedBy=multi-user.target

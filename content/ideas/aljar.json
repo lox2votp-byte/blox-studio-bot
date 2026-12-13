@@ -1,0 +1,217 @@
+{
+ "slug": "aljar",
+ "title": "الجار",
+ "location": "tenementStairs",
+ "rule": "جار واحد في هذه العمارة لم يخرج من بيته منذ أربعين سنة.",
+ "blurb": "المكان: درج عمارة قديمة. القاعدة: جار لم يخرج منذ أربعين سنة. ما يحدث: يعدّ الأبواب، ويبدأ ببابك.",
+ "durations": [
+  20,
+  25,
+  35
+ ],
+ "beds": [
+  "hum",
+  "wind"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "في هذه العمارة جار لم يخرج من بيته منذ أربعين سنة.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "ironBlue"
+  },
+  {
+   "text": "كل يوم يضع سلة خبز عند الباب، وأجدها فارغة.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "ironBlue"
+  },
+  {
+   "text": "قالت الجارة: لا تفتح له، هو يعدّ الأبواب.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "upper",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "الليلة عدّ بابي ثلاث مرات.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "upper",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "ironBlue"
+  },
+  {
+   "text": "فتحتُ، فوجدتُ سلة خبز مليئة، وبابي مغلق من الداخل.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "upper",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "وأنا واقف في الدرج.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "harborMedic",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "ironBlue"
+  }
+ ],
+ "meta": {
+  "title": "الجار — جار واحد في هذه العمارة لم يخرج من بيته منذ أربعين سنة",
+  "description": "المكان: درج عمارة قديمة. القاعدة: جار لم يخرج منذ أربعين سنة. ما يحدث: يعدّ الأبواب، ويبدأ ببابك. فيلم قصير {seconds} ثانية داخل tenementStairs، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#الجار",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "monster": {
+  "id": "veilWidow",
+  "mark": "upper",
+  "off": [
+   0.4,
+   0,
+   -1.6
+  ],
+  "rot": 0.3,
+  "alert": [
+   0.0,
+   1.0
+  ]
+ },
+ "order": 100,
+ "place": "درج عمارة قديمة",
+ "happens": "وأنا واقف في الدرج."
+}

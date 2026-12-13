@@ -1,0 +1,227 @@
+{
+ "slug": "almiftah",
+ "title": "المفتاح",
+ "location": "tenementStairs",
+ "order": 3,
+ "rule": "في هذا الدرج مصباح يشتعل قبل أن يلمسه أحد.",
+ "place": "درج عمارة قديمة",
+ "happens": "ثم أطفأتُه من يدي، فسمعتُ من يصعد.",
+ "durations": [
+  25,
+  35
+ ],
+ "beds": [
+  "steps",
+  "hum"
+ ],
+ "prop": {
+  "kind": "lamp",
+  "at": [
+   -2.7,
+   6.05,
+   -4.2
+  ],
+  "r": 0.6,
+  "range": 16,
+  "power": 30,
+  "onBeats": [
+   3,
+   5
+  ],
+  "offBeats": [
+   4,
+   6
+  ]
+ },
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 16,
+   "up": 5.4,
+   "move": [
+    0,
+    0,
+    -2.4
+   ],
+   "deg": 50,
+   "ap": 0.0008
+  },
+  "mid": {
+   "mode": "behind",
+   "back": 12.5,
+   "up": 4.6,
+   "move": [
+    0,
+    0,
+    -1.6
+   ],
+   "deg": 46,
+   "ap": 0.0014
+  },
+  "close": {
+   "mode": "behind",
+   "back": 19,
+   "up": 6.0,
+   "move": [
+    0,
+    0,
+    -2.8
+   ],
+   "deg": 52,
+   "ap": 0.001
+  }
+ },
+ "beats": [
+  {
+   "text": "في هذا الدرج مصباح يشتعل قبل أن يلمسه أحد.",
+   "essential": true,
+   "cam": "wide",
+   "look": "ironBlue",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   }
+  },
+  {
+   "text": "أصعد كل ليلة، وأعدّ الدرجات بصوتي.",
+   "essential": false,
+   "cam": "mid",
+   "look": "ironBlue",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hx": 0.1
+    }
+   }
+  },
+  {
+   "text": "الليلة وصلتُ، والمصباح مطفأ.",
+   "essential": false,
+   "cam": "close",
+   "look": "signalNight",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hy": 0.08
+    }
+   }
+  },
+  {
+   "text": "مددتُ يدي إلى المفتاح، فاشتعل.",
+   "essential": true,
+   "cam": "wide",
+   "look": "sodium",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hx": 0.2
+    }
+   }
+  },
+  {
+   "text": "سحبتُ يدي، فانطفأ.",
+   "essential": true,
+   "cam": "mid",
+   "look": "signalNight",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "scared",
+     "hx": 0.1
+    }
+   }
+  },
+  {
+   "text": "أعدتُ يدي، فاشتعل قبل أن ألمسه.",
+   "essential": true,
+   "cam": "close",
+   "look": "sodium",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "scared",
+     "hy": 0.05
+    }
+   }
+  },
+  {
+   "text": "ثم أطفأتُه من يدي، فسمعتُ من يصعد.",
+   "essential": true,
+   "cam": "wide",
+   "look": "ironBlue",
+   "hero": {
+    "cast": "watchman",
+    "mark": "entry",
+    "off": [
+     0,
+     0,
+     -0.5
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "shock",
+     "hy": 0.04
+    }
+   }
+  }
+ ],
+ "meta": {
+  "title": "المفتاح — مصباح يشتعل قبل أن يلمسه أحد",
+  "description": "درج عمارة قديمة ومصباح يشتعل وحده. فيلم قصير {seconds} ثانية.",
+  "hashtags": [
+   "#المفتاح",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ }
+}

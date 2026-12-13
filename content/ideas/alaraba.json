@@ -1,0 +1,203 @@
+{
+ "slug": "alaraba",
+ "title": "العربة",
+ "location": "cablehouse",
+ "rule": "عربة واحدة في هذا المصعد لا تصل إلى الأسفل أبداً.",
+ "blurb": "المكان: محطة التلفريك. القاعدة: عربة لا تصل للأسفل. ما يحدث: تتوقف في طابق غير موجود.",
+ "durations": [
+  20,
+  25,
+  35
+ ],
+ "beds": [
+  "wind",
+  "hum"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "في هذا المصعد عربة واحدة لا تصل إلى الأسفل أبداً.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "كل ليلة أركبها، فتمرّ بالطابق الأرضي ولا تتوقف.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "قال المشغّل: لا تنزل عند الضوء الأحمر.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "cableTech",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "الليلة توقفت عند طابق لم يكن في اللوحة.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "فتح الباب، فوجدتُ الرصيف نفسه، والناس نفسهم.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "وكانوا كلهم ينظرون إلى الأعلى، إلى عربتي.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "cableTech",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  }
+ ],
+ "meta": {
+  "title": "العربة — عربة واحدة في هذا المصعد لا تصل إلى الأسفل أبداً",
+  "description": "المكان: محطة التلفريك. القاعدة: عربة لا تصل للأسفل. ما يحدث: تتوقف في طابق غير موجود. فيلم قصير {seconds} ثانية داخل cablehouse، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#العربة",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "محطة التلفريك",
+ "happens": "وكانوا كلهم ينظرون إلى الأعلى، إلى عربتي."
+}

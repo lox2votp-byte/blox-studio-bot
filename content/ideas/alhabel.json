@@ -1,0 +1,203 @@
+{
+ "slug": "alhabel",
+ "title": "الحبل",
+ "location": "breakwater",
+ "rule": "حبل واحد في الميناء مربوط منذ الحرب، ولا يُقطع.",
+ "blurb": "المكان: رصيف الميناء ليلاً. القاعدة: حبل مربوط منذ الحرب لا يُقطع. ما يحدث: من يقطعه يسمع اسمه من البحر.",
+ "durations": [
+  15,
+  25,
+  35
+ ],
+ "beds": [
+  "waves",
+  "wind"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "في الميناء حبل واحد مربوط منذ الحرب، لا يُقطع.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "قال العجوز: لا تلمسه، هو يشدّ شيئاً.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "الليلة وجدته مشدوداً أكثر من أي ليلة.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "stair",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "سمعتُ من تحت الماء صوتاً يقول: اقطع.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "stair",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  },
+  {
+   "text": "قطعتُه، فانطفأ ضوء المنارة.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "stair",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "وفي الصباح كان الحبل مربوطاً، وأنا لم أقم من سريري.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "jetty",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "brineMoon"
+  }
+ ],
+ "meta": {
+  "title": "الحبل — حبل واحد في الميناء مربوط منذ الحرب، ولا يُقطع",
+  "description": "المكان: رصيف الميناء ليلاً. القاعدة: حبل مربوط منذ الحرب لا يُقطع. ما يحدث: من يقطعه يسمع اسمه من البحر. فيلم قصير {seconds} ثانية داخل breakwater، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#الحبل",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "رصيف الميناء",
+ "happens": "وفي الصباح كان الحبل مربوطاً، وأنا لم أقم من سريري."
+}

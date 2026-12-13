@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.local
+/check/
+/frames/
+/result/
+/examples/*/sfx/m[0-9]*.mp3

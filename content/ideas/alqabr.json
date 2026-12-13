@@ -1,0 +1,257 @@
+{
+ "slug": "alqabr",
+ "title": "القوس",
+ "location": "cliffCemetery",
+ "rule": "في المقبرة قوسٌ حجري لا يمرّ تحته إلا من عُدّ من الأموات.",
+ "beds": [
+  "wind",
+  "hum"
+ ],
+ "monster": {
+  "id": "splitAntler",
+  "mark": "arch",
+  "off": [
+   0.0,
+   0,
+   -2.4
+  ],
+  "rot": 0.0,
+  "alert": [
+   0.1,
+   0.9
+  ],
+  "scale": 1.1
+ },
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 16,
+   "up": 5.0,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.6,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  },
+  "near": {
+   "mode": "behind",
+   "back": 10,
+   "up": 3.6,
+   "move": [
+    0,
+    0,
+    -1.6
+   ],
+   "deg": 42,
+   "ap": 0.0018
+  },
+  "arch": {
+   "mode": "face",
+   "dist": 5.6,
+   "side": -1.5,
+   "up": 0.9,
+   "deg": 38,
+   "ap": 0.0016,
+   "move": [
+    -0.9,
+    0.1,
+    -1.3
+   ]
+  }
+ },
+ "beats": [
+  {
+   "text": "في المقبرة قوسٌ حجري لا يمرّ تحته إلا من عُدّ من الأموات.",
+   "essential": true,
+   "cam": "wide",
+   "look": "dustDusk",
+   "sfx": "wind",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "path",
+    "off": [
+     -0.8,
+     0,
+     1.6
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.14
+    }
+   }
+  },
+  {
+   "text": "قال جدي: لا تَعُدّ القبور، فالقبور تعُدّك.",
+   "essential": false,
+   "cam": "near",
+   "look": "dustDusk",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "stones",
+    "off": [
+     0.6,
+     0,
+     -0.6
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hx": 0.14
+    }
+   }
+  },
+  {
+   "text": "عدَدتُها ليلة واحدة، وكانت مئة وواحد.",
+   "essential": false,
+   "cam": "near",
+   "look": "dustDusk",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "stones",
+    "off": [
+     0.2,
+     0,
+     -1.2
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "worried",
+     "hx": 0.2
+    }
+   }
+  },
+  {
+   "text": "في الصباح صارت مئة واثنتين، وفيها اسمي.",
+   "essential": true,
+   "cam": "face",
+   "look": "dustDusk",
+   "alert": [
+    0.1,
+    0.3
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "path",
+    "off": [
+     0,
+     0,
+     0.8
+    ],
+    "rot": 0.73,
+    "pose": {
+     "e": "scared",
+     "hx": -0.12
+    }
+   }
+  },
+  {
+   "text": "سمعتُ حوافر ورائي، بطيئة، ثقيلة.",
+   "essential": false,
+   "cam": "near",
+   "look": "dustDusk",
+   "alert": [
+    0.3,
+    0.7
+   ],
+   "sfx": "steps",
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "path",
+    "off": [
+     -0.4,
+     0,
+     -11.0
+    ],
+    "rot": 3.1,
+    "pose": {
+     "e": "scared",
+     "hy": 0.2
+    }
+   }
+  },
+  {
+   "text": "وقف شيء تحت القوس، وله قرنان غير متساويين.",
+   "essential": true,
+   "cam": "near",
+   "look": "dustDusk",
+   "alert": [
+    0.6,
+    1.0
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "path",
+    "off": [
+     -0.6,
+     0,
+     -11.5
+    ],
+    "rot": 3.1,
+    "pose": {
+     "e": "shock",
+     "hy": 0.08
+    }
+   }
+  },
+  {
+   "text": "قال: العدّ انتهى. أنت الأخير في السجل.",
+   "essential": true,
+   "cam": "wide",
+   "look": "dustDusk",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "lightkeeper",
+    "mark": "path",
+    "off": [
+     -0.9,
+     0,
+     -11.0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "shock",
+     "hy": -0.05
+    }
+   }
+  }
+ ],
+ "meta": {
+  "title": "القوس — لا تعدّ القبور",
+  "description": "مقبرة على الجرف، قوس حجري، وحارس فنار عدّ القبور مرة واحدة. {seconds} ثانية.",
+  "hashtags": [
+   "#القوس",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "durations": [
+  25,
+  30,
+  40
+ ],
+ "blurb": "المكان: مقبرة على الجرف. القاعدة: لا يمرّ تحت القوس إلا من عُدّ من الأموات. ما يحدث: يظهر قبر باسمك.",
+ "order": 5,
+ "place": "مقبرة على الجرف",
+ "happens": "قال: العدّ انتهى. أنت الأخير في السجل."
+}

@@ -1,0 +1,203 @@
+{
+ "slug": "almahatta",
+ "title": "المحطة",
+ "location": "cablehouse",
+ "rule": "هذا المصعد يتوقف مرة كل ليلة في محطة لا يعرفها أحد.",
+ "blurb": "المكان: مصعد التلفريك. القاعدة: توقف خامس في محطة مجهولة. ما يحدث: هناك من ينتظرك بلافتة.",
+ "durations": [
+  20,
+  25,
+  30
+ ],
+ "beds": [
+  "wind",
+  "hum"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "هذا المصعد يتوقف مرة كل ليلة في محطة لا يعرفها أحد.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "حاولتُ العدّ: أربع محطات في اللوحة، وخمس توقفات.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "قال المشغّل: الخامسة ليست لك.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "الليلة توقفت الخامسة، وانفتح الباب.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  },
+  {
+   "text": "كانت المحطة فارغة، إلا من رجل يحمل لافتة باسمي.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "terrace",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "قال: تأخرت، الجميع في انتظارك.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "nightConductor",
+    "mark": "lift",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "dustDusk"
+  }
+ ],
+ "meta": {
+  "title": "المحطة — هذا المصعد يتوقف مرة كل ليلة في محطة لا يعرفها أحد",
+  "description": "المكان: مصعد التلفريك. القاعدة: توقف خامس في محطة مجهولة. ما يحدث: هناك من ينتظرك بلافتة. فيلم قصير {seconds} ثانية داخل cablehouse، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#المحطة",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "محطة التلفريك",
+ "happens": "قال: تأخرت، الجميع في انتظارك."
+}

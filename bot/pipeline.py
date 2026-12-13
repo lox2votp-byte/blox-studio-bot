@@ -1,0 +1,203 @@
+"""One film, in two phases.
+
+prepare_job: voice, shot sheet, the stills he approves, and the honest wait estimate.
+render_job:  the frames, the mix, the checks and the delivery.
+
+The two phases are separate because the bot stops between them and asks him
+«كمّل الفيديو» or «غيّر الفكرة».
+"""
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+
+from . import checks, config, director, ideas, kit, llm, plan, timing, voice
+
+log = logging.getLogger(__name__)
+
+
+def _meta(idea, seconds, measured):
+    meta = idea.get("meta", {})
+
+    def fill(text):
+        return (text or "").replace("{seconds}", str(int(round(measured)))).replace("{title}", idea["title"])
+
+    return {
+        "title": fill(meta.get("title") or idea["title"]),
+        "description": fill(meta.get("description")),
+        "hashtags": " ".join(meta.get("hashtags", [])),
+    }
+
+
+def _resumable(proj):
+    need = [proj / "web" / "story.js", proj / "vo" / "voice.wav", proj / "web" / "timing.json",
+            proj / "config.json"]
+    if not all(p.exists() for p in need):
+        return False
+    frames = proj / "frames"
+    return frames.exists() and any(frames.glob("f*.jpg"))
+
+
+def pick_stills(lines):
+    """Opening wide, the rule, the middle, the reveal, the payoff."""
+    n = len(lines)
+    wanted = [0, 1, n // 2, n - 2, n - 1]
+    out = []
+    for i in wanted:
+        if 0 <= i < n and i not in out:
+            out.append(i)
+    return out
+
+
+def prepare_job(job, notify, stills=True):
+    idea = ideas.get(job["idea"])
+    if not idea:
+        raise RuntimeError("unknown idea: %s" % job["idea"])
+
+    problems = director.check_marks(idea, config.KIT_DIR)
+    if problems:
+        raise RuntimeError("الفكرة لا تطابق الأدوات:\n- " + "\n- ".join(problems))
+
+    beats = plan.select(idea, job["seconds"], config.WORDS_PER_SECOND)
+    if config.LLM_STORY and llm.available():
+        notify("النص", 3)
+        fresh = llm.write_lines(idea, beats, job["seconds"])
+        if fresh:
+            for beat, text in zip(beats, fresh):
+                beat["text"] = text
+    lines = [b["text"] for b in beats]
+
+    proj = config.WORK_DIR / ("job-%04d-%s" % (job["id"], idea["slug"]))
+    resuming = bool(job.get("resume")) and _resumable(proj)
+    notify("التجهيز", 4)
+    proj = director.skeleton(proj, config.RENDER_FPS, fresh=not resuming)
+
+    takes = json.loads(job["voice_files"]) if job.get("voice_files") else None
+    notify("الصوت", 8)
+    timed, total, _wav = voice.speak(lines, proj, on_step=notify, files=takes,
+                                     voice_key=job.get("voice"))
+
+    notify("اللقطات", 30)
+    shot_plan = director.finish(idea, beats, proj, timed, total)
+
+    picks = pick_stills(shot_plan["lines"])
+    times = [round((shot_plan["lines"][i]["start"] + shot_plan["lines"][i]["end"]) / 2.0, 2)
+             for i in picks]
+    if not stills:
+        # remote mode: the stills are rendered by the runner, so only the plan travels
+        return {
+            "proj": str(proj),
+            "stills": [],
+            "times": times,
+            "lines": [shot_plan["lines"][i] and lines[i] for i in picks],
+            "estimate": None,
+            "frames": max(1, int(round(shot_plan["end"] * int(config.RENDER_FPS)))),
+            "end": shot_plan["end"],
+        }
+    notify("لقطات المراجعة", 34)
+    log = kit.stills(proj, times)
+    rate = kit.rate_ms(log) or 3600.0
+    fps = int(config.RENDER_FPS)
+    frames = max(1, int(round(shot_plan["end"] * fps)))
+    estimate = frames * rate / 1000.0
+
+    folder = proj / "check" / "stills"
+    files = []
+    for t in times:
+        p = folder / ("t_%.2f.jpg" % t)
+        if p.exists():
+            files.append(str(p))
+    return {
+        "proj": str(proj),
+        "stills": files,
+        "times": times,
+        "lines": [shot_plan["lines"][i] and lines[i] for i in picks],
+        "estimate": estimate,
+        "frames": frames,
+        "end": shot_plan["end"],
+    }
+
+
+def render_job(job, notify):
+    idea = ideas.get(job["idea"])
+    proj = Path(job["out_dir"] or (config.WORK_DIR / ("job-%04d-%s" % (job["id"], job["idea"]))))
+    if not (proj / "config.json").exists():
+        raise RuntimeError("لا يوجد مشروع جاهز لهذا الفيديو: %s" % proj)
+    cfg = json.loads((proj / "config.json").read_text(encoding="utf-8"))
+    fps = int(cfg.get("fps") or config.RENDER_FPS)
+    shots = json.loads((proj / "shots.json").read_text(encoding="utf-8")) if (proj / "shots.json").exists() else {}
+    end = float(shots.get("end") or 0) or 30.0
+    expected = max(1, int(round(end * fps)))
+    resuming = _resumable(proj)
+    notify("الإطارات %d/%d" % (kit.frame_count(proj), expected), 36)
+
+    stop = threading.Event()
+    started = time.time()
+
+    def watch():
+        while not stop.wait(25):
+            done = kit.frame_count(proj)
+            elapsed = max(1.0, time.time() - started)
+            rate = done / elapsed if done else 0
+            eta = (expected - done) / rate if rate > 0.02 else None
+            notify("الإطارات %d/%d" % (done, expected), 36 + int(52 * min(1.0, done / expected)), eta)
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        if resuming:
+            log = kit.resume(proj, fps, end, timeout=6 * 3600)
+        else:
+            log = kit.build(proj, "all", timeout=6 * 3600)
+    finally:
+        stop.set()
+
+    video = proj / ("%s.mp4" % proj.name)
+    if not video.exists():
+        found = sorted(proj.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+        if not found:
+            raise RuntimeError("انتهى الرندر بلا ملف فيديو\n" + (log or "")[-1200:])
+        video = found[-1]
+
+    notify("الفحص", 92)
+    measured = checks.verify(video)
+    if not measured["ok"]:
+        raise RuntimeError(
+            "لم يجتز الفيديو الفحص: أدنى سطوع %s (الحد 30)، %s إطاراً تحت الحد، فواصل سوداء %s"
+            % (measured.get("min_luma"), measured.get("below"), measured.get("black_gaps"))
+        )
+
+    texts = [ln for ln in (proj / "script.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    seconds_real = measured.get("seconds") or end
+    meta = None
+    if config.LLM_STORY and llm.available():
+        notify("العنوان والوصف", 95)
+        meta = llm.write_meta(idea, texts) if idea else None
+    if not meta:
+        meta = _meta(idea, job["seconds"], seconds_real)
+    meta["measured"] = measured
+    meta["fps"] = fps
+    meta["beats"] = len(texts)
+    meta["engine"] = "voice" if job.get("voice_files") else (job.get("voice") or config.TTS_ENGINE)
+
+    sheet = proj / "check" / "shots.jpg"
+    if not sheet.exists():
+        alt = proj / "check" / "final.jpg"
+        sheet = alt if alt.exists() else None
+    if not config.KEEP_FRAMES:
+        import shutil
+
+        shutil.rmtree(proj / "frames", ignore_errors=True)
+    # his own recordings belong to this job only: keep the finished film and its
+    # metadata, drop the raw takes and the mixed narration
+    if job.get("voice_files"):
+        import shutil
+
+        shutil.rmtree(proj / "vo", ignore_errors=True)
+        takes = config.WORK_DIR / "voice"
+        for folder in takes.glob("%s-*" % job["chat_id"]):
+            shutil.rmtree(folder, ignore_errors=True)
+        log.info("removed the uploaded voice takes for job %s", job["id"])
+    notify("التركيب", 100)
+    return {"video": video, "sheet": sheet, "meta": meta, "seconds": seconds_real, "project": proj}

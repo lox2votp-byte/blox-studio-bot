@@ -1,0 +1,203 @@
+{
+ "slug": "almahal",
+ "title": "المحل",
+ "location": "shutterBazaar",
+ "rule": "محل واحد في هذا السوق يبيع ما ستفقده غداً.",
+ "blurb": "المكان: سوق مغلق ليلاً. القاعدة: محل يبيع ما ستفقده غداً. ما يحدث: تجد كل ما فقدته على الرفوف.",
+ "durations": [
+  20,
+  25,
+  30
+ ],
+ "beds": [
+  "wind",
+  "hum"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "في هذا السوق محل واحد يبيع ما ستفقده غداً.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "lane",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "اشتريتُ منه مفتاحاً بلا قفل.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "lane",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "قال البائع: لا تسأل عن الباب.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "في الصباح كان قفل جديد على بابه.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "والمفتاح في جيبي، والباب مفتوح.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "وفي الداخل، كل ما فقدته في حياتي، مرتّب على الرفوف.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "lane",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  }
+ ],
+ "meta": {
+  "title": "المحل — محل واحد في هذا السوق يبيع ما ستفقده غداً",
+  "description": "المكان: سوق مغلق ليلاً. القاعدة: محل يبيع ما ستفقده غداً. ما يحدث: تجد كل ما فقدته على الرفوف. فيلم قصير {seconds} ثانية داخل shutterBazaar، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#المحل",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "سوق مغلق ليلاً",
+ "happens": "وفي الداخل، كل ما فقدته في حياتي، مرتّب على الرفوف."
+}

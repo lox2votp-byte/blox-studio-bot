@@ -1,0 +1,217 @@
+{
+ "slug": "almaq3ad",
+ "title": "المقعد",
+ "location": "nightPlatform",
+ "rule": "المقعد الأخير في الرصيف محجوز لشخص لا يجلس أبداً.",
+ "blurb": "المكان: رصيف المحطة. القاعدة: المقعد الأخير محجوز لمن لا يجلس. ما يحدث: يتوقف قطار غير موجود في الجدول.",
+ "durations": [
+  20,
+  25,
+  35
+ ],
+ "beds": [
+  "hum",
+  "wind"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "المقعد الأخير في الرصيف محجوز لشخص لا يجلس أبداً.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "bench",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "كل ليلة أضع عليه معطفي، فأجده مطوياً في الصباح.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "bench",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "قالت المُحصّلة: هو ينتظر قطاراً لم يعد يمرّ.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "platform",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "الليلة جلستُ مكانه.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "platform",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "جاء قطار لم يكن في الجدول، وتوقف بجانبي.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "platform",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "لم يفتح بابه، فقط أطفأ الأنوار، وانتظرني أن أقوم.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "bench",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  }
+ ],
+ "meta": {
+  "title": "المقعد — المقعد الأخير في الرصيف محجوز لشخص لا يجلس أبداً",
+  "description": "المكان: رصيف المحطة. القاعدة: المقعد الأخير محجوز لمن لا يجلس. ما يحدث: يتوقف قطار غير موجود في الجدول. فيلم قصير {seconds} ثانية داخل nightPlatform، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#المقعد",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "monster": {
+  "id": "knuckleWalker",
+  "mark": "tunnel",
+  "off": [
+   0.4,
+   0,
+   -1.6
+  ],
+  "rot": 0.3,
+  "alert": [
+   0.0,
+   1.0
+  ]
+ },
+ "order": 100,
+ "place": "رصيف محطة مهجورة",
+ "happens": "لم يفتح بابه، فقط أطفأ الأنوار، وانتظرني أن أقوم."
+}

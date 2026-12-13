@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+.env
+logs
+projects
+jobs.sqlite3
+jobs.sqlite3-wal
+jobs.sqlite3-shm
+heartbeat.json
+content/generated

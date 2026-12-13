@@ -1,0 +1,203 @@
+{
+ "slug": "alsettara",
+ "title": "الستارة",
+ "location": "shutterBazaar",
+ "rule": "كل المحلات تُغلق عند الأذان، إلا واحداً يفتح حينها.",
+ "blurb": "المكان: زقاق السوق. القاعدة: محل واحد يفتح عند الأذان. ما يحدث: زبائنه بلا وجوه.",
+ "durations": [
+  20,
+  25,
+  35
+ ],
+ "beds": [
+  "wind",
+  "hum"
+ ],
+ "presets": {
+  "wide": {
+   "mode": "behind",
+   "back": 15,
+   "up": 4.8,
+   "move": [
+    0,
+    0,
+    -2.5
+   ],
+   "deg": 48,
+   "ap": 0.0008
+  },
+  "near": {
+   "mode": "behind",
+   "back": 9.5,
+   "up": 3.3,
+   "move": [
+    0,
+    0,
+    -1.5
+   ],
+   "deg": 40,
+   "ap": 0.0018
+  },
+  "face": {
+   "mode": "face",
+   "dist": 4.8,
+   "side": 0.9,
+   "up": 0.15,
+   "move": [
+    0,
+    0,
+    -0.6
+   ],
+   "deg": 34,
+   "ap": 0.003
+  }
+ },
+ "beats": [
+  {
+   "text": "كل المحلات تُغلق عند الأذان، إلا محل واحد يفتح حينها.",
+   "essential": true,
+   "cam": "wide",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "وقفتُ أمامه، فرفعت الستارة وحدها.",
+   "essential": false,
+   "cam": "near",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "قال صاحب المحل: عندنا ما يخصّ الليل فقط.",
+   "essential": false,
+   "cam": "face",
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "passage",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.6,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "اشتريتُ قنديلاً، فانطفأت كل الأنوار في السوق.",
+   "essential": false,
+   "cam": "near",
+   "alert": [
+    0.15,
+    0.45
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "passage",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  },
+  {
+   "text": "في الضوء الوحيد، رأيتُ الزبائن: بلا وجوه.",
+   "essential": true,
+   "cam": "face",
+   "alert": [
+    0.5,
+    0.9
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "passage",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 0.5,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "signalNight"
+  },
+  {
+   "text": "قال البائع: لا تقلق، هم كانوا زبائني قبلك.",
+   "essential": true,
+   "cam": "wide",
+   "alert": [
+    1.0,
+    1.0
+   ],
+   "hero": {
+    "cast": "nightVendor",
+    "mark": "shutter",
+    "off": [
+     0,
+     0,
+     0
+    ],
+    "rot": 3.0,
+    "pose": {
+     "e": "neutral",
+     "hy": 0.1
+    }
+   },
+   "look": "sodium"
+  }
+ ],
+ "meta": {
+  "title": "الستارة — كل المحلات تُغلق عند الأذان، إلا واحداً يفتح حينها",
+  "description": "المكان: زقاق السوق. القاعدة: محل واحد يفتح عند الأذان. ما يحدث: زبائنه بلا وجوه. فيلم قصير {seconds} ثانية داخل shutterBazaar، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": [
+   "#الستارة",
+   "#قصص_قصيرة",
+   "#رعب",
+   "#3D",
+   "#shorts"
+  ]
+ },
+ "order": 100,
+ "place": "سوق مغلق ليلاً",
+ "happens": "قال البائع: لا تقلق، هم كانوا زبائني قبلك."
+}
