@@ -1,0 +1,89 @@
+# One film per run. The bot uploads the prepared project, dispatches this workflow,
+# and reads the outcome back from the render-state branch.
+name: render
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stills (review shots) or film (the whole film)"
+        required: true
+        default: film
+      job_id:
+        description: "job id in the bot's queue"
+        required: true
+      file_id:
+        description: "Telegram file_id of the project tarball"
+        required: true
+      chat_id:
+        description: "chat to send the result to"
+        required: true
+      note_id:
+        description: "message to keep updated with progress (0 = none)"
+        required: false
+        default: "0"
+      times:
+        description: "stills only: comma separated times in seconds"
+        required: false
+        default: ""
+      fps:
+        description: "frames per second to render"
+        required: false
+        default: "60"
+
+permissions:
+  contents: write        # to write state/job-<id>.json on the render-state branch
+
+concurrency:
+  group: render-${{ inputs.job_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: system packages (ffmpeg + the Arabic fonts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg \
+            fonts-noto-core fonts-noto-color-emoji fonts-noto-extra
+
+      - name: the 3D kit (node modules + chromium)
+        run: |
+          cd kit/maven-3d-v2
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: python packages
+        run: pip install -r requirements.txt
+
+      - name: render
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          RENDER_STATE_BRANCH: render-state
+          KIT_DIR: ${{ github.workspace }}/kit/maven-3d-v2
+          WORK_DIR: ${{ github.workspace }}/projects
+          RENDER_FPS: ${{ inputs.fps }}
+        run: |
+          python -m bot.render_once \
+            --mode "${{ inputs.mode }}" \
+            --file-id "${{ inputs.file_id }}" \
+            --chat-id "${{ inputs.chat_id }}" \
+            --note-id "${{ inputs.note_id }}" \
+            --times "${{ inputs.times }}" \
+            --fps "${{ inputs.fps }}"
