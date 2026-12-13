@@ -1,0 +1,28 @@
+# Guards the one mismatch that costs a render: the bot sends an input the render
+# workflow does not declare, GitHub answers 422 "Unexpected inputs provided", and
+# the run never starts. The declared inputs are generated from the bot's payload,
+# so this fails as soon as the two drift apart.
+name: workflow inputs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bot/remote.py"
+      - ".github/workflows/render.yml"
+      - "scripts/gen_render_workflow.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inputs-in-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: render.yml must declare every input the bot sends
+        run: python scripts/gen_render_workflow.py --check

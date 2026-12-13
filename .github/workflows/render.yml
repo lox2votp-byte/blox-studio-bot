@@ -11,7 +11,7 @@ on:
       mode:
         description: "stills (review shots) or film (the whole film)"
         required: true
-        default: film
+        default: "film"
       job_id:
         description: "job id in the bot's queue"
         required: true
@@ -41,20 +41,20 @@ on:
         description: "the run's name: job-<id>-<queue>, so a dispatch finds its own run"
         required: false
         default: ""
-      idea:
-        description: "only when the project carries no job.json: the idea slug"
-        required: false
-        default: ""
-      seconds:
-        description: "only when the project carries no job.json: the duration"
-        required: false
-        default: "0"
       preview:
         description: "stills only: show the shots, no approval, no job state"
         required: false
         default: "false"
       shots:
         description: "preview: how many shots to show"
+        required: false
+        default: "0"
+      idea:
+        description: "only when the project carries no job.json: the idea slug"
+        required: false
+        default: ""
+      seconds:
+        description: "only when the project carries no job.json: the duration"
         required: false
         default: "0"
 
