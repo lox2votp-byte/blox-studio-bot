@@ -436,6 +436,29 @@ def films_page(account):
     return _page("فيديوهاتك", "films", name, cards, {})
 
 
+def film_page(account, job, title):
+    """One film: its state, its preview stills, and the two decisions."""
+    name = account.get("full_name") or account.get("display") or "صاحبي"
+    cards = [
+        '<div class="card" id="filmCard" data-id="%d">' % int(job["id"]),
+        "<h2>%s</h2>" % esc(title),
+        '<p class="small muted" id="filmState">جارٍ التحميل…</p>',
+        '<div class="bar"><i id="filmBar" style="width:0%%"></i></div>',
+        '<div class="shots" id="filmShots" hidden></div>',
+        '<p class="small muted" id="filmHint" hidden>هذه لقطات من الفيلم قبل الرندر. '
+        "الرندر يستهلك محاولة واحدة عند البدء.</p>",
+        '<div class="row" id="filmActions" hidden>',
+        '<button class="btn" id="startBtn">ابدأ الرندر</button>',
+        '<button class="btn ghost" id="backBtn">رجوع للتعديل</button>',
+        "</div>",
+        '<p class="small muted" id="filmCost"></p>',
+        '<video id="filmVideo" class="film" controls playsinline hidden></video>',
+        '<p class="small muted" id="filmError" hidden></p>',
+        "</div>",
+    ]
+    return _page("الفيلم", "film", name, cards, {"job": int(job["id"])})
+
+
 def buy_page(account):
     """«شراء محاولات»: the contact block on its own page."""
     name = account.get("full_name") or account.get("display") or "صاحبي"

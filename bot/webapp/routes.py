@@ -30,6 +30,8 @@ STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "application/javascrip
 STATUS_TEXT = {
     "webprep": ("بانتظار التجهيز", "wait"),
     "web": ("في الانتظار", "wait"),
+    "webstills": ("نرسم اللقطات", "run"),
+    "webawait": ("راجع اللقطات", "wait"),
     "webrunning": ("جارٍ الإنتاج", "run"),
     "queued": ("في الانتظار", "wait"),
     "running": ("جارٍ الإنتاج", "run"),
@@ -306,6 +308,24 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._json({"ok": False, "error": "لم تسجل الدخول."}, 401)
             return self._json({"ok": True, "films": self._films(user)})
+
+        match = re.match(r"^/api/films/(\d+)$", path)
+        if match:
+            user = self._user()
+            if not user:
+                return self._json({"ok": False, "error": "لم تسجل الدخول."}, 401)
+            return self._film_state(user, int(match.group(1)))
+
+        match = re.match(r"^/film/(\d+)$", path)
+        if match:
+            user = self._user()
+            if not user:
+                return self._redirect("/")
+            return self._html(self._film_page(user, int(match.group(1))))
+
+        match = re.match(r"^/film/(\d+)/shot/(\d+)\.jpg$", path)
+        if match:
+            return self._shot_file(int(match.group(1)), int(match.group(2)))
 
         match = re.match(r"^/film/(\d+)\.mp4$", path)
         if match:
@@ -596,7 +616,8 @@ class Handler(BaseHTTPRequestHandler):
         voice = self._remember_voice(account_id, body.get("voice"))
         job_id = db.job_new(account_id, slug, seconds, voice)
         store.note_user_job(account_id)
-        points.charge(account_id, seconds)
+        # the attempt is charged when the render starts, not when the film is asked for:
+        # the preview is free, and a film he abandons costs nothing
         log.info("web: job %s queued by %s (%s, %ss)", job_id, account_id, slug, seconds)
         return self._json({"ok": True, "job": job_id, "balance": points.balance(account_id),
                            "cost": points.cost_for(seconds)})
@@ -644,6 +665,75 @@ class Handler(BaseHTTPRequestHandler):
     def _activation_link(self):
         return "https://t.me/%s" % self._activation_bot()
 
+    def _film_page(self, user, job_id):
+        job = db.job(job_id)
+        if not job or str(job.get("web_account")) != str(user["user_id"]):
+            return pages.message_page("لا يوجد", "لا يوجد فيلم بهذا الرقم.", "/videos",
+                                      "إلى فيديوهاتك")
+        idea = ideas.get(job["idea"]) or {}
+        return pages.film_page(user, job, idea.get("title") or job["idea"])
+
+    def _film_state(self, user, job_id):
+        job = db.job(job_id)
+        if not job or str(job.get("web_account")) != str(user["user_id"]):
+            return self._json({"ok": False, "error": "لا يوجد فيلم بهذا الرقم."}, 404)
+        status, kind = STATUS_TEXT.get(job["status"], (job["status"], "wait"))
+        prep = {}
+        if job.get("prep"):
+            try:
+                prep = json.loads(job["prep"]) if isinstance(job["prep"], str) else job["prep"]
+            except Exception:
+                prep = {}
+        shots = ["/film/%d/shot/%d.jpg" % (job["id"], i)
+                 for i in range(1, len(render.shots_for(job)) + 1)]
+        cost = points.cost_for(job["seconds"])
+        return self._json({"ok": True, "film": {
+            "id": job["id"],
+            "title": (ideas.get(job["idea"]) or {}).get("title") or job["idea"],
+            "seconds": job["seconds"],
+            "status": job["status"],
+            "status_text": status,
+            "status_kind": kind,
+            "step": job.get("step") or "",
+            "progress": job.get("progress") or 0,
+            "shots": shots,
+            "can_start": job["status"] in ("webawait", "web"),
+            "cost": cost,
+            "cost_text": points.word(cost),
+            "balance_text": points.word(points.balance(user["user_id"])),
+            "video": ("/film/%d.mp4" % job["id"]) if job.get("video") else None,
+            "error": (job.get("error") or "")[:300],
+        }})
+
+    def _start_film(self, user, job_id):
+        job, error = render.start_film(job_id, user["user_id"])
+        if error:
+            return self._json({"ok": False, "error": error}, 409)
+        return self._json({"ok": True, "film": job["id"], "status": job["status"],
+                           "balance_text": points.word(points.balance(user["user_id"]))})
+
+    def _back_film(self, user, job_id):
+        job, error = render.back_to_edit(job_id, user["user_id"])
+        if error:
+            return self._json({"ok": False, "error": error}, 409)
+        return self._json({"ok": True, "status": job["status"]})
+
+    def _shot_file(self, job_id, n):
+        user = self._user()
+        if not user:
+            return self._send(401, b"", "text/plain")
+        job = db.job(job_id)
+        if not job or str(job.get("web_account")) != str(user["user_id"]):
+            return self._send(404, b"not found", "text/plain")
+        shots = render.shots_for(job)
+        if n < 1 or n > len(shots):
+            return self._send(404, b"not found", "text/plain")
+        try:
+            data = open(shots[n - 1], "rb").read()
+        except OSError:
+            return self._send(404, b"not found", "text/plain")
+        return self._send(200, data, "image/jpeg", {"Cache-Control": "private, max-age=60"})
+
     def _films(self, user):
         out = []
         catalog = {i["slug"]: i for i in ideas.catalog()}
@@ -668,7 +758,9 @@ class Handler(BaseHTTPRequestHandler):
                 "progress": job.get("progress") or 0,
                 "created": job["created"],
                 "video": bool(job.get("video")) and job["status"] == "done",
-                "url": ("/film/%d.mp4" % job["id"]) if job.get("video") else None,
+                "url": ("/film/%d" % job["id"]),
+                "video_url": ("/film/%d.mp4" % job["id"]) if job.get("video") else None,
+                "shots": len(render.shots_for(job)),
                 "error": (job.get("error") or "")[:300],
                 "meta": {k: meta.get(k) for k in ("title", "description", "hashtags")} if meta else {},
             })

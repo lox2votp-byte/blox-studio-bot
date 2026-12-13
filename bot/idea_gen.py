@@ -73,6 +73,49 @@ def _repair_prompt(prompt, problems, vocab):
     )
 
 
+def _repair_marks(idea, marks, notes):
+    """Put the idea's marks back inside the location's own names, and keep the idea.
+
+    The model invents a mark now and then ("upper" in the cinema, "tunnel" on the
+    breakwater). One wrong name is no reason to throw away a good idea: the mark is
+    replaced with the location's first real one, and the substitution is logged.
+    """
+    good = list(marks) or []
+    fallback = good[0] if good else None
+
+    def fix(value):
+        if not value or value in good:
+            return value
+        if not fallback:
+            return None
+        notes.append("%s -> %s" % (value, fallback))
+        return fallback
+
+    for beat in idea.get("beats") or []:
+        for holder in (beat.get("hero"), beat.get("other")):
+            if isinstance(holder, dict) and "mark" in holder:
+                fixed = fix(holder.get("mark"))
+                if fixed:
+                    holder["mark"] = fixed
+                else:
+                    holder.pop("mark", None)
+    for preset in (idea.get("presets") or {}).values():
+        for key in ("mark", "tgtMark"):
+            if preset.get(key):
+                fixed = fix(preset[key])
+                if fixed:
+                    preset[key] = fixed
+                else:
+                    preset.pop(key, None)
+    if isinstance(idea.get("monster"), dict) and idea["monster"].get("mark"):
+        fixed = fix(idea["monster"]["mark"])
+        if fixed:
+            idea["monster"]["mark"] = fixed
+        else:
+            idea["monster"].pop("mark", None)
+    return idea
+
+
 def _accept(data, vocab, cast, monsters, out_dir, count, written, problems):
     """Validate what came back, write what passes, collect why the rest did not."""
     for raw in (data.get("ideas") or [])[:count]:
@@ -88,6 +131,15 @@ def _accept(data, vocab, cast, monsters, out_dir, count, written, problems):
             monster = raw.get("monster") if raw.get("monster") in monsters else None
             idea = _assemble(raw, loc, lines, vocab[loc]["marks"], monster, cast)
             found = director.check_marks(idea, config.KIT_DIR)
+            if found:
+                # repair first: a mark the location does not have is replaced, not fatal
+                notes = []
+                real, _look = kit.marks_for(config.KIT_DIR, loc)
+                idea = _repair_marks(idea, sorted(real), notes)
+                if notes:
+                    log.info("idea %r: marks repaired (%s)", raw.get("title"),
+                             ", ".join(sorted(set(notes))))
+                found = director.check_marks(idea, config.KIT_DIR)
             if found:
                 problems.extend(found)
                 continue

@@ -597,13 +597,98 @@
         }
         j.films.forEach(function (f) { box.appendChild(filmCard(f)); });
         var busy = j.films.some(function (f) {
-          return ["webprep", "web", "webrunning"].indexOf(f.status) >= 0;
+          return ["webprep", "web", "webstills", "webrunning", "webawait"].indexOf(f.status) >= 0;
         });
         clearTimeout(timer);
         if (busy) timer = setTimeout(refresh, 5000);
       });
     }
     refresh();
+  }
+
+  /* ------------------------------------------------------------ the film's page */
+  function initFilm() {
+    var card = $("filmCard");
+    if (!card) return;
+    var id = card.getAttribute("data-id");
+    var timer = null, started = false;
+
+    function draw(f) {
+      $("filmState").textContent = f.status_text +
+        (f.step && f.step !== f.status_text ? " · " + f.step : "");
+      $("filmBar").style.width = (f.status_kind === "done" ? 100 : (f.progress || 0)) + "%";
+      var shots = $("filmShots");
+      if (f.shots && f.shots.length) {
+        if (shots.getAttribute("data-count") !== String(f.shots.length)) {
+          shots.innerHTML = "";
+          f.shots.forEach(function (src) {
+            var img = document.createElement("img");
+            img.src = src; img.alt = "لقطة من الفيلم"; img.loading = "lazy";
+            shots.appendChild(img);
+          });
+          shots.setAttribute("data-count", String(f.shots.length));
+        }
+        shots.hidden = false;
+        $("filmHint").hidden = f.status !== "webawait";
+      }
+      var actions = $("filmActions");
+      actions.hidden = !f.can_start;
+      if (f.can_start) {
+        $("filmCost").textContent = "الرندر يستهلك " + f.cost_text +
+          " · رصيدك: " + f.balance_text;
+      } else {
+        $("filmCost").textContent = f.status === "webstills" ?
+          "نرسم اللقطات من المشهد نفسه، ثم تظهر هنا." : "";
+      }
+      if (f.video) {
+        var v = $("filmVideo");
+        if (v.getAttribute("src") !== f.video) v.setAttribute("src", f.video);
+        v.hidden = false;
+      }
+      var err = $("filmError");
+      if (f.error) { err.textContent = f.error; err.hidden = false; } else { err.hidden = true; }
+      return f;
+    }
+
+    function poll() {
+      api("/api/films/" + id).then(function (j) {
+        clearTimeout(timer);
+        if (!j.ok) { $("filmState").textContent = j.error || "تعذّر تحميل الفيلم."; return; }
+        var f = draw(j.film);
+        var busy = ["webprep", "webstills", "webrunning", "web"].indexOf(f.status) >= 0;
+        if (busy && !started) timer = setTimeout(poll, 4000);
+      }).catch(function () {
+        clearTimeout(timer);
+        timer = setTimeout(poll, 6000);
+      });
+    }
+
+    $("startBtn").addEventListener("click", function () {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "جارٍ البدء…";
+      api("/api/films/" + id + "/start", {}).then(function (j) {
+        btn.disabled = false;
+        btn.textContent = "ابدأ الرندر";
+        if (!j.ok) { toast(j.error || "تعذّر بدء الرندر."); poll(); return; }
+        started = true;
+        toast("بدأ الرندر. ستجد الفيلم هنا عند انتهائه.", true);
+        poll();
+      });
+    });
+
+    $("backBtn").addEventListener("click", function () {
+      var btn = this;
+      btn.disabled = true;
+      api("/api/films/" + id + "/back", {}).then(function (j) {
+        btn.disabled = false;
+        if (!j.ok) { toast(j.error || "تعذّر الرجوع."); return; }
+        window.location.href = "/new";
+      });
+    });
+
+    poll();
   }
 
   /* ------------------------------------------------------------ /account/password */
@@ -691,6 +776,7 @@
   if (B.page === "new") initNew();
   if (B.page === "credits") initCredits();
   if (B.page === "films") initFilms();
+  if (B.page === "film") initFilm();
   if (B.page === "password") initPassword();
   if (B.page === "delete") initDelete();
   if (B.page === "gate") initGate();

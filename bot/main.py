@@ -497,6 +497,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not job or job["status"] != "awaiting":
             await query.edit_message_text("هذا الفيديو ليس بانتظار موافقتك.")
             return
+        ok, why = points.can_afford(job.get("user_id") or query.from_user.id, job["seconds"])
+        if not ok:
+            await query.edit_message_text(why)
+            return
+        points.charge(job.get("user_id") or query.from_user.id, job["seconds"])
         store.approve(job_id)
         try:
             prep = json.loads(job.get("prep") or "{}")
@@ -511,6 +516,26 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(
                 "بدأ الرندر الكامل. سأحدّث هذه الرسالة كل نصف دقيقة، وسأرسل الفيديو عند الانتهاء."
             )
+        return
+
+    if data.startswith("wstart:") or data.startswith("wback:"):
+        job_id = int(data.split(":")[1])
+        from .webapp import db as _wdb
+        from .webapp import render as _wrender
+
+        row = _wdb.job(job_id)
+        if not row:
+            await query.edit_message_text("لا يوجد فيلم بهذا الرقم.")
+            return
+        owner = row.get("web_account")
+        if data.startswith("wstart:"):
+            job, error = await asyncio.to_thread(_wrender.start_film, job_id, owner)
+            await query.edit_message_text(
+                error or "بدأ الرندر. سيصلك الفيلم هنا، وتجده في صفحته على الموقع.")
+        else:
+            job, error = await asyncio.to_thread(_wrender.back_to_edit, job_id, owner)
+            await query.edit_message_text(
+                error or "أُلغي هذا الفيلم. عدّل الفكرة ثم أنشئ واحدًا جديدًا.")
         return
 
     if data.startswith("no:"):
@@ -634,7 +659,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         job_id = store.enqueue(chat, query.from_user.id, idea["slug"], seconds,
                               note_id=query.message.message_id, voice=chosen)
         limits.note(chat, query.from_user.id)
-        points.charge(query.from_user.id, seconds)
+        # charged at «ابدأ الرندر», not here: the preview is free
         ahead = store.queued_count() - 1
         extra = (" ويسبقه %d في الانتظار." % ahead) if ahead > 0 else ""
         await query.edit_message_text(
@@ -659,7 +684,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         job_id = store.enqueue(chat, query.from_user.id, idea["slug"], seconds,
                               note_id=query.message.message_id, voice=key)
         limits.note(chat, query.from_user.id)
-        points.charge(query.from_user.id, seconds)
+        # charged at «ابدأ الرندر», not here: the preview is free
         ahead = store.queued_count() - 1
         extra = (" ويسبقه %d في الانتظار." % ahead) if ahead > 0 else ""
         await query.edit_message_text(

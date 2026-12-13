@@ -45,6 +45,14 @@ on:
         description: "only when the project carries no job.json: the duration"
         required: false
         default: "0"
+      preview:
+        description: "stills only: show the shots, no approval, no job state"
+        required: false
+        default: "false"
+      shots:
+        description: "preview: how many shots to show"
+        required: false
+        default: "0"
 
 permissions:
   contents: write        # to write state/job-<id>.json on the render-state branch
@@ -102,6 +110,8 @@ jobs:
             --queue "${{ inputs.queue }}" \
             --idea "${{ inputs.idea }}" \
             --seconds "${{ inputs.seconds }}" \
+            --preview "${{ inputs.preview }}" \
+            --shots "${{ inputs.shots }}" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \

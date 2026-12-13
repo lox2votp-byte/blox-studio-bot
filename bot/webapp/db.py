@@ -379,6 +379,12 @@ def job_cancel(job_id, account_id):
         return dict(fresh)
 
 
+def job_set_out_dir(job_id, out_dir):
+    """Where this film's project lives, so it can be started again after the preview."""
+    with _db() as conn:
+        conn.execute("UPDATE jobs SET out_dir=? WHERE id=?", (str(out_dir), int(job_id)))
+
+
 def job_mark_running(job_id, out_dir):
     with _db() as conn:
         conn.execute("UPDATE jobs SET status='webrunning', started=?, out_dir=?, step=? "
@@ -392,9 +398,13 @@ def job_release(job_id, reason="أُعيد إلى الطابور"):
                      (reason, int(job_id)))
 
 
-def jobs_running():
+def jobs_running(*statuses):
+    """Films that are out at a renderer: the film itself, or its preview stills."""
+    wanted = statuses or ("webrunning",)
+    marks = ",".join("?" * len(wanted))
     with _db() as conn:
-        rows = conn.execute("SELECT * FROM jobs WHERE status='webrunning'").fetchall()
+        rows = conn.execute("SELECT * FROM jobs WHERE status IN (%s)" % marks,
+                            tuple(wanted)).fetchall()
         return [dict(r) for r in rows]
 
 

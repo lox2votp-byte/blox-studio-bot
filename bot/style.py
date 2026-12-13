@@ -119,6 +119,7 @@ def voice_caption(intro, label, i, total):
 def stills_gate(wait, frames):
     return "\n".join([
         "%s هذه لقطات من الفيلم قبل الرندر الكامل، وتحت كل لقطة سطرها." % (FILM),
+        "الرندر يستهلك محاولة واحدة عند البدء.",
         "%s الرندر الكامل: نحو %s (%d إطاراً)." % (WAIT, wait, frames),
         "",
         "%s نكمل؟" % (DONE),

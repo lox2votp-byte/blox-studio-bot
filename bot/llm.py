@@ -6,6 +6,7 @@ falls back to the hand-written pool and the idea's own text, so a film never dep
 on the API.
 """
 import json
+import re
 import logging
 import urllib.error
 import urllib.request
@@ -171,7 +172,34 @@ def _json_block(text):
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("no JSON object in the reply")
-    return json.loads(text[start:end + 1])
+    try:
+        return json.loads(text[start:end + 1])
+    except Exception:
+        # a fence, a trailing comma, a stray word: take the object if it can be repaired
+        body = text[start:end + 1]
+        body = body.replace("\u201c", '"').replace("\u201d", '"').replace("\u2018", "'")
+        body = re.sub(r",\s*([}\]])", r"\1", body)
+        return json.loads(body)
+
+
+def _lines_from_text(text, wanted):
+    """The narration when the model answers in plain lines instead of JSON.
+
+    "no JSON object in the reply" used to lose a perfectly good answer: if the reply is
+    clearly the lines (numbered, bulleted, or one per line), take them.
+    """
+    rows = []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        line = re.sub(r"^\s*(?:[-*•]|\d+[.)\u0660-\u0669]*)\s*", "", line)
+        line = line.strip().strip('"').strip("«»").strip()
+        if len(line.split()) >= 3:
+            rows.append(line)
+    if wanted and len(rows) > wanted:
+        rows = rows[:wanted]
+    return rows
 
 
 def write_lines(idea, beats, seconds):
@@ -190,8 +218,14 @@ def write_lines(idea, beats, seconds):
         "أعد JSON فقط بالشكل: {\"lines\": [\"...\", \"...\"]} بعدد %d سطراً."
     ) % (rule, blurb, shape, target, len(beats))
     try:
-        data = _json_block(_chat([{"role": "user", "content": prompt}], max_tokens=700))
-        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
+        answer = _chat([{"role": "user", "content": prompt}], max_tokens=700)
+        try:
+            data = _json_block(answer)
+            lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
+        except Exception:
+            # not JSON: take the lines themselves rather than lose the narration
+            lines = _lines_from_text(answer, len(beats))
+            log.info("llm: narration came as plain lines (%d), not JSON", len(lines))
         if len(lines) != len(beats):
             log.info("llm: %d lines for %d shots, keeping the pool text", len(lines), len(beats))
             return None

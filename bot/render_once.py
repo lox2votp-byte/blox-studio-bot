@@ -129,12 +129,57 @@ def write_state(job_id, payload, queue="bot"):
     return True
 
 
+def write_preview(job_id, payload, queue="bot"):
+    """The preview's own file: the stills' ids for the site, and no job phase at all.
+
+    It is not the job's state and nothing reads it as one: a preview cannot be mistaken
+    for an approval, and a missing preview file only means the site shows no stills.
+    """
+    if not (config.GITHUB_TOKEN and config.GITHUB_REPO):
+        return False
+    api = "https://api.github.com/repos/" + config.GITHUB_REPO
+    branch = config.RENDER_STATE_BRANCH
+    try:
+        _gh("GET", "%s/git/ref/heads/%s" % (api, branch))
+    except urllib.error.HTTPError:
+        try:
+            base = _gh("GET", "%s/git/ref/heads/%s" % (api, config.GITHUB_REF))
+            _gh("POST", "%s/git/refs" % api,
+                {"ref": "refs/heads/" + branch, "sha": ref_sha(base)})
+        except Exception:
+            log.warning("could not create the %s branch", branch, exc_info=True)
+            return False
+    path = "%s/preview-%s" % (remote.STATE_DIR, remote.state_name(job_id, queue))
+    body = json.dumps(payload, ensure_ascii=False, indent=1)
+    url = "%s/contents/%s" % (api, path)
+    sha = None
+    try:
+        sha = _gh("GET", "%s?ref=%s" % (url, branch)).get("sha")
+    except urllib.error.HTTPError:
+        pass
+    out = {"message": "preview for job %s" % job_id,
+           "content": base64.b64encode(body.encode("utf-8")).decode("ascii"),
+           "branch": branch}
+    if sha:
+        out["sha"] = sha
+    _gh("PUT", url, out)
+    log.info("preview written: %s", path)
+    return True
+
+
+def ref_sha(answer):
+    return (answer or {}).get("object", {}).get("sha")
+
+
 # ------------------------------------------------------------------------- the two modes
 
 async def do_stills(bot, job, proj, args):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
 
+    preview = bool(getattr(args, "preview", False))
     times = job.get("times") or [float(t) for t in (args.times or "").split(",") if t.strip()]
+    if getattr(args, "shots", 0):
+        times = preview_times(proj, int(args.shots)) or times
     note = Progress(bot, args.chat_id, args.note_id, every=10)
     await note("اللقطات", 10)
     log_text = await asyncio.to_thread(kit.stills, proj, times)
@@ -152,7 +197,7 @@ async def do_stills(bot, job, proj, args):
     files = [folder / ("t_%.2f.jpg" % t) for t in times]
     files = [f for f in files if f.exists()]
     lines = job.get("lines") or []
-    media, ids = [], []
+    media, ids, file_ids = [], [], []
     for i, f in enumerate(files):
         cap = lines[i] if i < len(lines) and isinstance(lines[i], str) else ""
         media.append(InputMediaPhoto(open(f, "rb").read(), caption=cap[:1024]))
@@ -160,9 +205,21 @@ async def do_stills(bot, job, proj, args):
         try:
             sent = await bot.send_media_group(chat_id=args.chat_id, media=media)
             ids = [m.message_id for m in sent]
+            # the file ids are how the site pulls the stills onto its own disk
+            file_ids = [(m.photo[-1].file_id if getattr(m, "photo", None) else "")
+                        for m in sent]
         except Exception:
             log.exception("stills could not be sent")
     gate = None
+    if preview:
+        # a preview never asks for approval and never touches the job row: the site reads
+        # the file ids from a preview file of its own, and nothing else can see it
+        log.info("preview: %d stills rendered for job %s", len(file_ids), job["id"])
+        if not args.no_state and file_ids:
+            write_preview(job["id"], {"file_ids": file_ids, "times": times,
+                                      "lines": lines, "at": time.time()},
+                          _queue(job, args))
+        return
     if not args.no_send:
         gate = await bot.send_message(
             chat_id=args.chat_id,
@@ -174,7 +231,8 @@ async def do_stills(bot, job, proj, args):
         )
     state = {"phase": "awaiting", "note_id": gate.message_id if gate else None,
              "estimate": estimate, "frames": frames, "times": times,
-             "lines": lines, "stills_msgs": ids, "at": time.time()}
+             "lines": lines, "stills_msgs": ids, "stills_file_ids": file_ids,
+             "at": time.time()}
     if not args.no_state:
         write_state(job["id"], state, _queue(job, args))
     log.info("stills done: %d images, %.0f frames, estimate %.0f s", len(ids), frames, estimate)
@@ -272,6 +330,19 @@ def read_job(proj, work, job_file="", job_id=0, chat_id=0, times="", fps=0,
     raise SystemExit("no job.json and no --job-id: the runner does not know which job this is")
 
 
+def preview_times(proj, count):
+    """The midpoints of the first `count` shots, for a preview of the film's beats."""
+    try:
+        shots = json.loads((Path(proj) / "shots.json").read_text(encoding="utf-8"))
+        plan = shots.get("shots") or []
+    except Exception:
+        return []
+    out = []
+    for start, end in plan[:max(1, count)]:
+        out.append(round((float(start) + float(end)) / 2.0, 2))
+    return out
+
+
 def _queue(job, args):
     return (job.get("queue") or getattr(args, "queue", "") or "bot").strip() or "bot"
 
@@ -297,7 +368,12 @@ async def amain(argv=None):
     ap.add_argument("--fps", type=int, default=0)
     ap.add_argument("--no-send", action="store_true")
     ap.add_argument("--no-state", action="store_true")
+    ap.add_argument("--preview", nargs="?", const="true", default="",
+                    help="stills only: send the frames, no approval keyboard, no state")
+    ap.add_argument("--shots", type=int, default=0,
+                    help="preview: how many shots to show, taken from shots.json")
     args = ap.parse_args(argv)
+    args.preview = str(args.preview).strip().lower() in ("1", "true", "yes")
 
     from telegram import Bot
 

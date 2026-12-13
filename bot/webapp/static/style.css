@@ -239,3 +239,18 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
 .joins a.join .t{flex:1}
 .joins a.join .ch{color:var(--muted);font-size:20px;line-height:1}
 .joins a.join:active{transform:translateY(1px)}
+
+/* the film's page: the preview stills, and the two decisions */
+.shots{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;margin:0 -2px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.shots img{flex:0 0 44%;max-width:170px;height:280px;border-radius:14px;
+  border:1px solid var(--line);background:#0b102c;object-fit:cover}
+.shots::-webkit-scrollbar{height:6px}
+.shots::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+.bar{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:10px 0 14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#39e6ff,#ff4fd8);
+  transition:width .5s ease}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row .btn{flex:1 1 46%}
+video.film{width:100%;border-radius:16px;border:1px solid var(--line);background:#05060f;
+  aspect-ratio:9/16;object-fit:contain}

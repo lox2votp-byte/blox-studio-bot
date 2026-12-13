@@ -72,6 +72,27 @@ def send(chat_id, text, markup=None):
         return False
 
 
+def send_photo(chat_id, path, caption=""):
+    """One still, for the preview. Returns True when it left."""
+    if not attached():
+        _fake("photo", {"chat_id": chat_id, "path": str(path), "caption": caption})
+        return True
+    app, loop = _state["app"], _state["loop"]
+
+    async def go():
+        with open(path, "rb") as fh:
+            return await app.bot.send_photo(chat_id=int(chat_id), photo=fh,
+                                            caption=caption[:1024])
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(go(), loop)
+        fut.result(timeout=60)
+        return True
+    except Exception as exc:
+        log.warning("web: telegram photo send failed: %s", exc)
+        return False
+
+
 def send_video(chat_id, path, caption=""):
     if not attached():
         _fake("video", {"chat_id": chat_id, "path": str(path), "caption": caption})

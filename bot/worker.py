@@ -64,8 +64,8 @@ class Worker:
         note = await self.bot.send_message(
             chat_id=job["chat_id"], text=text,
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("كمّل الفيديو", callback_data="go:%d" % job["id"], style="success"),
-                InlineKeyboardButton("غيّر الفكرة", callback_data="no:%d" % job["id"], style="danger"),
+                InlineKeyboardButton("ابدأ الرندر", callback_data="go:%d" % job["id"], style="success"),
+                InlineKeyboardButton("رجوع للتعديل", callback_data="no:%d" % job["id"], style="danger"),
             ]]),
         )
         store.set_awaiting(job["id"], prep, note_id=note.message_id)

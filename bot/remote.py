@@ -199,6 +199,30 @@ def _delivery_chat(job):
     return config.RENDER_LOG_CHAT_ID or config.OWNER_ID or 0
 
 
+def fetch_file(file_id, dest):
+    """Download one Telegram file onto this box. Used for the preview stills."""
+    import urllib.parse
+
+    token = config.TOKEN
+    if not (token and file_id):
+        return None
+    api = "https://api.telegram.org/bot%s/" % token
+    try:
+        with urllib.request.urlopen(api + "getFile?" + urllib.parse.urlencode({"file_id": file_id}),
+                                    timeout=30) as resp:
+            answer = json.loads(resp.read())
+        if not answer.get("ok"):
+            log.warning("file lookup failed: %s", answer.get("description"))
+            return None
+        path_on_telegram = answer["result"]["file_path"]
+        urllib.request.urlretrieve(
+            "https://api.telegram.org/file/bot%s/%s" % (token, path_on_telegram), str(dest))
+        return str(dest)
+    except Exception as exc:
+        log.warning("could not download %s: %s", file_id, exc)
+        return None
+
+
 def _fetch_film(file_id, job_id):
     """Download a remotely rendered film onto this box. Returns the path, or None.
 
@@ -242,7 +266,12 @@ def run_key(job_id, queue="bot"):
     return "remote_run_%d" % int(job_id)
 
 
-async def start(bot, job, proj, mode, queue="bot"):
+def read_preview(job_id, queue="bot"):
+    """The preview's own file: the stills' ids, or {} when there is no preview."""
+    return _read_state_file("preview-" + state_name(job_id, queue), job_id)
+
+
+async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
     """Upload the project, dispatch the workflow, and mark the job remote.
 
     `queue` says whose job this is: "bot" for the film bot's own queue, "web" for a
@@ -261,6 +290,8 @@ async def start(bot, job, proj, mode, queue="bot"):
         "fps": str(int(config.RENDER_FPS)),
         "queue": queue,
         "run_name": run_name(job["id"], queue),
+        "preview": "true" if preview else "false",
+        "shots": str(int(shots or 0)),
     }
     started_at = datetime.datetime.now(datetime.timezone.utc).timestamp()
     await asyncio.to_thread(dispatch, inputs)

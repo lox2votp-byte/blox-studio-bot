@@ -161,6 +161,10 @@ RENDER_ETA_MIN = _i("RENDER_ETA_MIN", 45)
 RENDER_TIMEOUT_MIN = _i("RENDER_TIMEOUT_MIN", 60)
 # a film on a runner is not a worker on this box: it gets the runner's own ceiling
 RENDER_WEB_TIMEOUT_MIN = _i("RENDER_WEB_TIMEOUT_MIN", 360)
+# show the shots before the render on the site, when a runner can draw them
+WEB_PREVIEW = _s("WEB_PREVIEW", "1") in ("1", "true", "yes")
+# five shots: about 35-50 seconds of rendering, and enough to judge the film
+WEB_PREVIEW_SHOTS = _i("WEB_PREVIEW_SHOTS", 5)
 RENDER_POLL_SECONDS = _i("RENDER_POLL_SECONDS", 20)
 
 RENDER_PROFILE = _s("RENDER_PROFILE", "normal").strip().lower()

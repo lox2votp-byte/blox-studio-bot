@@ -25,6 +25,46 @@ FILM_DIR = config.WORK_DIR / "web"
 TAR_MEMBERS = ("job.json", "config.json", "shots.json", "script.txt", "cues.json", "web", "vo")
 
 
+def preview_enabled():
+    """Can this box show the shots before the render? Only with a runner to draw them."""
+    return bool(config.WEB_PREVIEW) and remote.enabled() and remote.configured()
+
+
+def charge(job, why=""):
+    """Take the film's attempts. Once per job, and only when the render really starts."""
+    from .. import store as _store
+
+    if job.get("charged") or _store.get_setting("charged_%d" % int(job["id"])):
+        return 0
+    who = job.get("user_id") or job.get("web_account")
+    try:
+        cost = points.cost_for(job["seconds"])
+    except Exception:
+        cost = 0
+    if not who or not cost or points.is_owner(who):
+        _store.set_setting("charged_%d" % int(job["id"]), str(time.time()))
+        return 0
+    ok, why_not = points.can_afford(who, job["seconds"])
+    if not ok:
+        raise RuntimeError(why_not)
+    points.charge(who, job["seconds"])
+    _store.set_setting("charged_%d" % int(job["id"]), str(time.time()))
+    log.info("web: job %s charged %s attempt(s)%s", job["id"], cost,
+             (" (%s)" % why) if why else "")
+    return cost
+
+
+def shots_for(job):
+    """The preview stills on this disk, in order."""
+    folder = FILM_DIR
+    out = []
+    for i in range(1, 9):
+        path = folder / ("job-%04d-shot-%d.jpg" % (int(job["id"]), i))
+        if path.exists():
+            out.append(str(path))
+    return out
+
+
 def _refund(job, why):
     """A film that never rendered should not cost an attempt."""
     try:
@@ -83,6 +123,10 @@ def _prepare(job):
                 text += "\n\nأعدنا إليك %s." % points.word(back)
             tg.send(job["chat_id"], text)
         return
+    try:
+        db.job_set_out_dir(job["id"], prep["proj"])
+    except Exception:
+        log.debug("could not record the project dir for job %s", job["id"], exc_info=True)
     # the job goes into the project before it is packed: a runner never has to be told
     # which job it is holding, and a worker pulling project.tar gets the same file
     try:
@@ -92,19 +136,29 @@ def _prepare(job):
     if remote.enabled():
         # RENDER_MODE=remote: no worker polls this site, so hand the film to the same
         # upload-and-dispatch path the bot uses. A site film and a bot film end identical.
+        # The stills go first when a preview is possible: he sees the shots, then decides.
         bot, loop = _bot_and_loop()
         if bot is None:
             db.job_status(job["id"], "web", step="في الانتظار، بانتظار الرندر", progress=35,
                           phase="render", prep=prep)
             log.warning("web: job %s prepared but no bot is attached to dispatch it", job["id"])
             return
+        mode = "stills" if preview_enabled() else "film"
         try:
             future = asyncio.run_coroutine_threadsafe(
-                remote.start(bot, dict(job), prep["proj"], "film", queue="web"), loop)
+                remote.start(bot, dict(job), prep["proj"], mode, queue="web",
+                             preview=(mode == "stills"),
+                             shots=int(config.WEB_PREVIEW_SHOTS)), loop)
             future.result(timeout=120)
-            db.job_status(job["id"], "webrunning", step="الرندر بدأ على الخادم", progress=40,
-                          phase="remote", prep=prep)
-            log.info("web: job %s dispatched to the runner", job["id"])
+            if mode == "stills":
+                db.job_status(job["id"], "webstills", step="نرسم اللقطات", progress=30,
+                              phase="stills", prep=prep)
+                log.info("web: job %s: drawing the preview stills", job["id"])
+            else:
+                charge(job, "start")     # no preview on this box: the render starts now
+                db.job_status(job["id"], "webrunning", step="الرندر بدأ على الخادم",
+                              progress=40, phase="remote", prep=prep)
+                log.info("web: job %s dispatched to the runner", job["id"])
             return
         except Exception as exc:
             log.exception("web: could not dispatch job %s", job["id"])
@@ -139,17 +193,163 @@ def _reap():
             log.warning("web: job %s released after %ds", job["id"], time.time() - started)
 
 
-def _watch_remote():
-    """Follow the runner for every dispatched site film.
+def start_film(job_id, account_id):
+    """«ابدأ الرندر»: charge the attempt, then hand the prepared film to the runner."""
+    job = db.job(job_id)
+    if not job or str(job.get("web_account")) != str(account_id):
+        return None, "لا يوجد فيلم بهذا الرقم."
+    if job["status"] not in ("webawait", "web"):
+        return None, "هذا الفيلم ليس بانتظار قرارك الآن."
+    try:
+        charge(job, "start")
+    except Exception as exc:
+        return None, str(exc)
+    bot, loop = _bot_and_loop()
+    if bot is None:
+        return None, "الخادم غير جاهز الآن. أعد المحاولة بعد قليل."
+    proj = project_dir(job)
+    if not (proj / "config.json").exists():
+        fail(job_id, "مشروع الفيلم لم يعد على القرص")
+        return None, "مشروع الفيلم لم يعد على القرص."
+    prep = {"proj": str(proj)}
+    try:
+        future = asyncio.run_coroutine_threadsafe(
+            remote.start(bot, dict(job), str(proj), "film", queue="web"), loop)
+        future.result(timeout=120)
+    except Exception as exc:
+        log.exception("web: could not start job %s", job_id)
+        fail(job_id, "تعذّر بدء الرندر: %s" % exc)
+        return None, "تعذّر بدء الرندر: %s" % str(exc)[:160]
+    db.job_status(job_id, "webrunning", step="الرندر بدأ على الخادم", progress=40,
+                  phase="remote", prep=prep)
+    log.info("web: job %s started by its owner", job_id)
+    return db.job(job_id), ""
 
-    Three outcomes, and none of them waits for the timeout: the runner says done and the
-    film is pulled onto this disk, the runner says failed, or the workflow run ends
-    without writing any state at all, which is a failure of its own.
+
+def back_to_edit(job_id, account_id):
+    """«رجوع للتعديل»: nothing was charged, so nothing to refund: the film is called off."""
+    job = db.job(job_id)
+    if not job or str(job.get("web_account")) != str(account_id):
+        return None, "لا يوجد فيلم بهذا الرقم."
+    if job["status"] not in ("webawait", "web", "webstills"):
+        return None, "هذا الفيلم ليس بانتظار قرارك الآن."
+    db.job_status(job_id, "canceled", step="أُلغي: رجوع للتعديل")
+    log.info("web: job %s went back to editing", job_id)
+    return db.job(job_id), ""
+
+
+def _preview_in_chat(job, shots):
+    """The same stills in the person's chat, with the same start button.
+
+    One job, two surfaces: whoever started the film sees the same shots where he is,
+    and the button there starts the same render.
     """
-    for job in db.jobs_running():
-        if (job.get("phase") or "") != "remote":
+    account = db.account(job.get("web_account"))
+    chat = (account or {}).get("chat_id") or (account or {}).get("tg_id")
+    if not chat or not shots:
+        return False
+    for path in shots[:6]:
+        try:
+            tg.send_photo(int(chat), path, "")
+        except Exception:
+            log.debug("preview photo skipped", exc_info=True)
+    tg.send(int(chat), "🎬 هذه لقطات فيلمك قبل الرندر.\n"
+                       "الرندر يستهلك محاولة واحدة عند البدء.",
+            markup={"inline_keyboard": [[
+                {"text": "ابدأ الرندر", "callback_data": "wstart:%d" % int(job["id"])},
+                {"text": "رجوع للتعديل", "callback_data": "wback:%d" % int(job["id"])},
+            ]]})
+    return True
+
+
+def _still_ok(path):
+    """Is this still a picture of something, or an empty frame?
+
+    A preview he cannot see is worse than no preview: an almost-black frame with no
+    detail is not the film, and approving it would be approving nothing. ffmpeg reports
+    the average brightness and how much the pixels vary; a real scene has both.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(path), "-vf", "signalstats,metadata=print",
+             "-f", "null", "-"],
+            capture_output=True, text=True, timeout=60).stderr
+    except Exception:
+        return True                       # cannot judge it: do not block on our own check
+    luma = None
+    for line in out.splitlines():
+        if "lavfi.signalstats.YAVG" in line:
+            try:
+                luma = float(line.rsplit("=", 1)[-1])
+            except ValueError:
+                pass
+    if luma is None:
+        return True
+    return luma >= 12.0
+
+
+def _pull_stills(job, file_ids):
+    """Bring the runner's stills onto this disk, so the film's page can show them."""
+    job_id = int(job["id"])
+    FILM_DIR.mkdir(parents=True, exist_ok=True)
+    out = []
+    for i, file_id in enumerate(list(file_ids)[:8], 1):
+        if not file_id:
             continue
+        path = FILM_DIR / ("job-%04d-shot-%d.jpg" % (job_id, i))
+        got = remote.fetch_file(file_id, path)
+        if not got:
+            continue
+        if not _still_ok(path):
+            log.warning("web: job %s: still %d came back empty (near-black), not shown",
+                        job_id, i)
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            continue
+        out.append(str(path))
+    return out
+
+
+def _watch_remote():
+    """Follow the runner for every dispatched site film, preview first.
+
+    Nothing here waits for a timeout: the preview's stills land and the film waits for
+    his word; the runner says done and the film comes back; the runner says failed; or the
+    run ends without what it was asked for, which is a failure (or, for a preview, a
+    reason to start the film without one).
+    """
+    for job in db.jobs_running("webrunning", "webstills"):
         job_id = job["id"]
+        column = job.get("phase") or ""
+        if column == "stills":
+            preview = remote.read_preview(job_id, queue="web") or {}
+            if preview.get("file_ids"):
+                shots = _pull_stills(job, preview["file_ids"])
+                db.job_status(job_id, "webawait", step="راجع اللقطات", progress=30,
+                              phase="preview",
+                              prep={"shots": shots, "times": preview.get("times") or [],
+                                    "lines": preview.get("lines") or []})
+                log.info("web: job %s: %d stills ready for review", job_id, len(shots))
+                try:
+                    _preview_in_chat(job, shots)
+                except Exception:
+                    log.debug("could not send the preview to the chat", exc_info=True)
+                continue
+            run = remote.run_state(job_id, queue="web")
+            if run and run[0] == "completed":
+                # the preview never arrived: the film must still be able to run
+                log.warning("web: job %s: no preview from run %s, starting the film",
+                            job_id, run[3])
+                started, error = start_film(job_id, job.get("web_account"))
+                if error:
+                    fail(job_id, error)
+            continue
+        if column != "remote":
+            continue
         state = remote.read_state(job_id, queue="web") or {}
         phase = state.get("phase")
         if not phase:
@@ -164,6 +364,15 @@ def _watch_remote():
                     continue
             if not phase:
                 continue
+        if phase == "awaiting":
+            shots = _pull_stills(job, state.get("stills_file_ids") or [])
+            db.job_status(job_id, "webawait", step="راجع اللقطات", progress=30,
+                          phase="preview",
+                          prep={"shots": shots, "times": state.get("times") or [],
+                                "lines": state.get("lines") or [],
+                                "estimate": state.get("estimate")})
+            log.info("web: job %s: %d stills ready for review", job_id, len(shots))
+            continue
         if phase == "done":
             local = remote.fetch_film(state.get("video_file_id"), job_id)
             if not local:
