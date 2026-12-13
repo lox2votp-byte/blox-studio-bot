@@ -1,0 +1,29 @@
+{
+ "phase": "awaiting",
+ "note_id": 331,
+ "estimate": 4079.782,
+ "frames": 1162,
+ "times": [
+  1.7,
+  4.86,
+  8.2,
+  11.95,
+  16.18
+ ],
+ "lines": [],
+ "stills_msgs": [
+  326,
+  327,
+  328,
+  329,
+  330
+ ],
+ "stills_file_ids": [
+  "AgACAgQAAxUHax8wudvAv6WHSgFRutwWYa6zlBgAAnYTaxv8-PlQQCRKqlY61GgBAAMCAAN3AAM9BA",
+  "AgACAgQAAxUHax8wuXPNlDza5D61aTm7KbiiAx4AAnUTaxv8-PlQMFUXQiDEYmoBAAMCAAN3AAM9BA",
+  "AgACAgQAAxUHax8wuSu2zaPJhYu1dL-_mz3yMFsAAnkTaxv8-PlQ6wABHfIdu0wQAQADAgADdwADPQQ",
+  "AgACAgQAAxUHax8wuTbR-fKbFcMzn6Up97bqFGwAAncTaxv8-PlQpDGaA-BGA3IBAAMCAAN3AAM9BA",
+  "AgACAgQAAxUHax8wuZtORobwUehD79_ZQX0HuhoAAngTaxv8-PlQ3J5wtx-yaR8BAAMCAAN3AAM9BA"
+ ],
+ "at": 1797206201.4549325
+}
