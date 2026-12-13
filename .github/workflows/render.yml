@@ -37,6 +37,10 @@ on:
         description: "whose job this is: bot or web (also the run name)"
         required: false
         default: "bot"
+      run_name:
+        description: "the run's name: job-<id>-<queue>, so a dispatch finds its own run"
+        required: false
+        default: ""
       idea:
         description: "only when the project carries no job.json: the idea slug"
         required: false
