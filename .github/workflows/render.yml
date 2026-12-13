@@ -102,10 +102,6 @@ jobs:
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
             --job-file "job.json" \
-            --job-id "${{ inputs.job_id }}" \
-            --queue "${{ inputs.queue }}" \
-            --idea "${{ inputs.idea }}" \
-            --seconds "${{ inputs.seconds }}" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \
