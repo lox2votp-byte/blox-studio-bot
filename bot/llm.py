@@ -16,6 +16,7 @@ from . import config
 log = logging.getLogger(__name__)
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent")
 
 
@@ -51,6 +52,11 @@ def openrouter_ready():
     return True
 
 
+def groq_ready():
+    """Groq needs only its key: the free plan carries the budget, no card."""
+    return bool(config.GROQ_KEY)
+
+
 def gemini_ready():
     return bool(config.GEMINI_API_KEY and gemini_model())
 
@@ -63,6 +69,8 @@ def providers():
     Which one served is still written to the log.
     """
     out = []
+    if groq_ready():
+        out.append(("groq", config.GROQ_MODEL))
     if openrouter_ready():
         out.append(("openrouter", config.OPENROUTER_MODEL))
     if gemini_ready():
@@ -95,8 +103,12 @@ def _chat(messages, max_tokens=900, temperature=0.8):
     reasons = []
     for name, model in chain:
         try:
-            text = _gemini_chat(messages, max_tokens, temperature) if name == "gemini" \
-                else _openrouter_chat(messages, max_tokens, temperature)
+            if name == "groq":
+                text = _groq_chat(messages, max_tokens, temperature)
+            elif name == "gemini":
+                text = _gemini_chat(messages, max_tokens, temperature)
+            else:
+                text = _openrouter_chat(messages, max_tokens, temperature)
             LAST["provider"], LAST["model"] = name, model
             log.info("llm: served by %s (%s)", name, model)
             return text
@@ -133,6 +145,48 @@ def _gemini_chat(messages, max_tokens, temperature):
     if not text:
         raise ValueError("the model returned no text")
     return text.strip()
+
+
+def _groq_chat(messages, max_tokens=900, temperature=0.8):
+    """One Groq call, OpenAI-compatible. Asks for JSON first, retries plain if refused.
+
+    Groq's models differ in whether they accept response_format, so a 400 that names it
+    is not a failure: the same request goes again without it and the caller still parses
+    the JSON out of the text.
+    """
+    def send(json_format):
+        body = {"model": config.GROQ_MODEL, "messages": messages,
+                "max_tokens": int(max_tokens), "temperature": float(temperature)}
+        if json_format:
+            body["response_format"] = {"type": "json_object"}
+        req = urllib.request.Request(
+            GROQ_URL, data=json.dumps(body).encode("utf-8"),
+            headers={"Authorization": "Bearer %s" % config.GROQ_KEY,
+                     "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        payload = send(True)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:300].decode("utf-8", "replace")
+        if exc.code == 429:
+            raise RateLimited("429 too many requests")
+        if exc.code == 400 and "response_format" in detail:
+            payload = send(False)
+        else:
+            raise RuntimeError("HTTP %s: %s" % (exc.code, detail))
+    usage = payload.get("usage") or {}
+    log.info("groq %s: tokens in=%s out=%s total=%s",
+             payload.get("model") or config.GROQ_MODEL,
+             usage.get("prompt_tokens"), usage.get("completion_tokens"),
+             usage.get("total_tokens"))
+    message = ((payload.get("choices") or [{}])[0] or {}).get("message") or {}
+    text = message.get("content") or ""
+    if not text:
+        raise ValueError("the model returned no text")
+    return str(text).strip()
 
 
 def _openrouter_chat(messages, max_tokens=900, temperature=0.8):

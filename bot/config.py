@@ -159,6 +159,10 @@ GEMINI_API_KEY = _s("GEMINI_API_KEY")
 # the Gemini model that writes text (idea, script, metadata). Empty = derived from the
 # voice model by dropping its -tts suffix, so Gemini stays first without extra config.
 GEMINI_TEXT_MODEL = _s("GEMINI_TEXT_MODEL")
+# Groq: OpenAI-compatible, free plan with a real daily budget. Absent key = not used.
+GROQ_KEY = _s("GROQ_API_KEY")
+GROQ_MODEL = _s("GROQ_MODEL", "openai/gpt-oss-120b")
+
 OPENROUTER_KEY = _s("OPENROUTER_API_KEY")
 OPENROUTER_MODEL = _s("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
 # paid models are off unless he says otherwise; the key itself should also carry a
