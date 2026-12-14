@@ -291,6 +291,12 @@ async def do_stills(bot, job, proj, args):
     times = job.get("times") or [float(t) for t in (args.times or "").split(",") if t.strip()]
     if getattr(args, "shots", 0):
         times = preview_times(proj, int(args.shots)) or times
+    if not times:
+        # a preview that names no moments shows one still from the middle of each shot;
+        # build.py has no default for the times argument and dies on an empty one
+        times = preview_times(proj, 5)
+    if not times:
+        raise SystemExit("the stills run named no times and the project has no shots.json")
     note = Progress(bot, args.chat_id, args.note_id, every=10)
     await note("اللقطات", 10)
     log_text = await asyncio.to_thread(kit.stills, proj, times)
