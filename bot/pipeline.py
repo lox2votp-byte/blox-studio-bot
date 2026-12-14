@@ -192,9 +192,19 @@ def render_job(job, notify):
             # a gate that cannot name what it refused costs another render to understand
             detail = "لا توجد قائمة لقطات"
         raise RuntimeError(
-            "لم يجتز الفيديو فحص الحركة: متوسط التغيّر %.2f (الحد %.2f)، %s"
-            % (measured.get("motion") or 0, checks.MIN_MOTION, detail)
+            "لم يجتز الفيديو فحص الحركة: متوسط التغيّر %.2f (الحد %.2f)، %d عيّنة عند %d لقطة/ثانية، %s"
+            % (measured.get("motion") or 0, checks.MIN_MOTION,
+               measured.get("motion_frames") or 0, measured.get("motion_fps") or 0, detail)
         )
+
+    # the ruler, in the log, on every film: half of a long afternoon went on a number that
+    # looked like a property of the film when it was a property of the sampler
+    log.info("gate: motion %.2f over %d samples at %d fps (film %s fps), floor %.2f, "
+             "stillest shot %s of %d",
+             measured.get("motion") or 0, measured.get("motion_frames") or 0,
+             measured.get("motion_fps") or 0, measured.get("film_fps") or "?",
+             checks.MIN_MOTION, measured.get("motion_min"),
+             len(measured.get("shots") or []))
 
     texts = [ln for ln in (proj / "script.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
     seconds_real = measured.get("seconds") or end
