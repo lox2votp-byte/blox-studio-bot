@@ -1,4 +1,5 @@
 """Everything that talks to the maven-3d-v2 kit."""
+import logging
 import os
 import re
 import shutil
@@ -8,6 +9,8 @@ import time
 from pathlib import Path
 
 from . import config
+
+log = logging.getLogger(__name__)
 
 RENDER_ARGS_WIN = "['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']"
 
@@ -168,6 +171,48 @@ def _run(cmd, cwd=None, env=None, timeout=None, on_line=None):
             "command failed (%s): %s\n%s" % (code, " ".join(map(str, cmd)), "\n".join(tail))
         )
     return "\n".join(tail)
+
+
+def refresh_engine(proj, kit_dir=None):
+    """The kit's engine/core.js, copied into a project before it is packed.
+
+    new.py copies engine/ when it scaffolds a project, so a project prepared before the
+    kit was updated keeps its own older copy - and the tarball ships that copy, which is
+    how a fixed shot window never reached an older film. Only the files the project
+    already carries are touched.
+    """
+    proj = Path(proj)
+    web = proj / "web"
+    if not web.is_dir():
+        return []
+    engine = Path(kit_dir or config.KIT_DIR) / "engine"
+    try:
+        head = (engine / "core.js").read_text(encoding="utf-8", errors="replace")
+        if "const SPAN" not in head:
+            # the app is newer than the kit on this box: copying it would undo the fix, so
+            # leave the project's own copy alone and say why
+            log.warning("the kit at %s is older than this build: its engine/core.js has no "
+                        "shot-span fix, so re-extract maven-3d-v2.zip over it",
+                        Path(kit_dir or config.KIT_DIR))
+            return []
+    except Exception:
+        pass
+    copied = []
+    for name in ("core.js",):
+        src = engine / name
+        dst = web / name
+        if not src.exists() or not dst.exists():
+            continue
+        try:
+            if dst.read_bytes() == src.read_bytes():
+                continue
+            shutil.copy2(src, dst)
+            copied.append(name)
+        except Exception:
+            log.warning("could not refresh %s in %s", name, proj, exc_info=True)
+    if copied:
+        log.info("refreshed %s from the kit in %s", ", ".join(copied), proj.name)
+    return copied
 
 
 def new_project(proj, lang="ar"):

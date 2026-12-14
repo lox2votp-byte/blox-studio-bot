@@ -445,6 +445,13 @@ def tar_bytes(job):
     root = project_dir(job)
     if not (root / "config.json").exists():
         raise RuntimeError("the project is not prepared yet")
+    try:
+        # a worker pulling project.tar gets the same refreshed engine a dispatch would
+        from .. import kit as _kit
+
+        _kit.refresh_engine(root)
+    except Exception:
+        log.warning("web: could not refresh the engine in %s", root, exc_info=True)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for name in TAR_MEMBERS:

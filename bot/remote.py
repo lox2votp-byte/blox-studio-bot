@@ -309,6 +309,13 @@ async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
     film started on the site. Only the bot's queue is marked here; the site keeps its
     own row, and its pump follows the run.
     """
+    try:
+        from . import kit as _kit
+
+        _kit.refresh_engine(proj)
+    except Exception:
+        log.warning("job %s: could not refresh the engine from the kit", job.get("id"),
+                    exc_info=True)
     write_job_file(proj, job_payload(job, mode))
     # the project goes over HTTPS when the site can serve it; a Telegram upload stays as
     # a fallback only while the tarball is small enough for a bot to download again

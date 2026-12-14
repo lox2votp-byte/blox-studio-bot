@@ -117,7 +117,30 @@ QUEUE_CAP = _i("QUEUE_CAP", 12)
 # a private chat never holds more than this many bot messages
 CHAT_MESSAGE_CAP = _i("CHAT_MESSAGE_CAP", 100)
 
-KIT_DIR = Path(_s("KIT_DIR", "/opt/maven-3d-v2")).resolve()
+def _kit_dir():
+    """Where the kit lives.
+
+    Three shapes are in use: an explicit KIT_DIR, /opt/maven-3d-v2 from install.sh, and a
+    deploy that unpacks the kit into the app's own root (his box: /app/engine/core.js,
+    /app/scripts/new.py). An empty KIT_DIR must not mean "the current directory", so the
+    first path that actually looks like the kit wins, and the app root is checked last.
+    """
+    candidates = []
+    env = _s("KIT_DIR", "").strip()
+    if env:
+        candidates.append(Path(env))
+    candidates += [Path("/opt/maven-3d-v2"), ROOT]
+    for path in candidates:
+        try:
+            path = path.resolve()
+        except Exception:
+            continue
+        if (path / "scripts" / "new.py").exists() or (path / "engine" / "core.js").exists():
+            return path
+    return Path("/opt/maven-3d-v2")
+
+
+KIT_DIR = _kit_dir()
 WORK_DIR = Path(_s("WORK_DIR", str(ROOT / "projects"))).resolve()
 DB_PATH = Path(_s("DB_PATH", str(ROOT / "jobs.sqlite3"))).resolve()
 CONTENT_DIR = Path(_s("CONTENT_DIR", str(ROOT / "content"))).resolve()
