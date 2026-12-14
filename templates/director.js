@@ -58,6 +58,51 @@ const ROLES = {
   turn: { deg: 44, tight: 1.08, moves: ['orbit+pull', 'pull'], gesture: 'shrug' },
   final: { deg: 52, tight: 1.14, moves: ['pull+crane', 'crane+pan'], gesture: 'wave' },
 };
+
+// How much of the frame height the figure's box should take, and where its top sits from
+// the top of the frame. The distance is derived from the first, the aim point from both,
+// so a shot cannot crop through the body and cannot land the figure on an edge. Measured
+// per shot by scripts/measure_framing.mjs: a sample outside 25-60% or 8-20% is a bad shot.
+const SIZE = { establish: .40, travel: .46, face: .32, detail: .34, decision: .36, turn: .42, final: .34 };
+const HEADROOM = .15;
+
+// One actor in the cast can carry a degenerate box with non-finite corners, and a single
+// NaN corner poisons every decision made from the union, so no box is trusted unexamined.
+function finiteBox(obj) {
+  const b = new THREE.Box3().setFromObject(obj);
+  const ok = !b.isEmpty() && [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].every(Number.isFinite);
+  return ok ? b : null;
+}
+
+// Put the camera where the figure's box lands where the role says it should. Called last,
+// on the camera the move has just produced, so nothing downstream re-scales the distance.
+function placeCamera(from, tgt, subjects, deg, size, headroom) {
+  const box = new THREE.Box3();
+  let any = false;
+  for (const obj of (Array.isArray(subjects) ? subjects : [subjects])) {
+    if (!obj) continue;
+    const b = finiteBox(obj);
+    if (!b) continue;
+    any ? box.union(b) : box.copy(b);
+    any = true;
+  }
+  if (!any) return { from, tgt };
+  const h = Math.max(1, box.max.y - box.min.y);
+  if (!Number.isFinite(h)) return { from, tgt };
+  const halfTan = Math.tan(((deg || 48) * Math.PI) / 360);
+  const share = clamp((size || .42) * .94, .25, .58);
+  const headF = clamp(headroom == null ? HEADROOM : headroom, .08, .20);
+  const dir = from.clone().sub(tgt); dir.y = 0;
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+  dir.normalize();
+  const rise = clamp(from.y - tgt.y, -1.5, 2.5);
+  const visH = h / share;
+  const aim = V((box.min.x + box.max.x) / 2, box.max.y - (.5 - headF) * visH, (box.min.z + box.max.z) / 2);
+  const cam = aim.clone().add(dir.multiplyScalar(visH / (2 * halfTan)));
+  cam.y = aim.y + rise;
+  return { from: cam, tgt: aim };
+}
+
 function roleOf(i) {
   const S = PLAN.lines[i].shot || {};
   if (S.role) return S.role;
@@ -306,7 +351,10 @@ function clampToWalls(from, tgt) {
   const dist = dir.length();
   if (!(dist > 0.2)) return from;
   dir.normalize();
-  _ray.set(tgt, dir);
+  // probe at the camera's own height: the framing aims below the figure's feet, and a ray
+  // from there would hit the floor and pull the camera into the hero
+  const origin = tgt.clone(); origin.y = from.y;
+  _ray.set(origin, dir);
   _ray.far = dist;
   const hits = _ray.intersectObjects(scene.children, true);
   for (const hit of hits) {
@@ -359,8 +407,7 @@ function cameraFor(S) {
     const u = fitUnion(wall, r.tgtA);
     // the role's tightness sets the margin, so a close shot really is closer instead of
     // being pushed back to the same safe distance as every other shot
-    const f = framed(u.from, u.tgt, subject, deg, 1.18 * (S.tight || 1));
-    return { from: f.from, to: f.from.clone().add(r.to.clone().sub(r.from)), tgtA: f.tgt, tgtB: f.tgt.clone().add(r.tgtB.clone().sub(r.tgtA)) };
+    return { from: u.from, to: u.from.clone().add(r.to.clone().sub(r.from)), tgtA: u.tgt, tgtB: u.tgt.clone().add(r.tgtB.clone().sub(r.tgtA)) };
   };
   const tight = S.tight || 1;
   if (S.mode === 'behind' && H) {
@@ -405,7 +452,12 @@ function stage(i, t, u) {
   if (propGroup && propGroup.userData.update) propGroup.userData.update(t);
   const raw = PLAN.lines[i].shot;
   const role = ROLE[i], move = MOVE[i];
-  const S = Object.assign({}, raw, { deg: sizeDeg(i, raw), tight: (ROLES[role] || ROLES.face).tight });
+  const S = Object.assign({}, raw, {
+    deg: sizeDeg(i, raw),
+    tight: (ROLES[role] || ROLES.face).tight,
+    size: raw.size || SIZE[role] || .40,
+    headroom: raw.headroom == null ? HEADROOM : raw.headroom,
+  });
   const travel = role === 'travel' ? 3.2 : 0;
   // a travelling shot hands the camera a live position to frame, not a fixed mark
   const HERO = travel && S.hero ? Object.assign({}, S.hero, { markAt: travelPoint(S.hero, travel, u) }) : S.hero;
@@ -444,7 +496,13 @@ function stage(i, t, u) {
   if (moved.distanceTo(tgt) < Math.min(4.5, room * .75)) moved = pos;
   // on a front or side view the figure turns its head to the lens; otherwise it scans the set
   animateHero(actor(S.hero), S.hero, t, u, i, view ? moved : tgt, travel);
-  look(moved, tgt, S.deg || 40);
+  // The framing is solved last, after the move and after the pose, because both change
+  // where the figure is: a push grows it a little and a pull shrinks it, and everything
+  // else keeps the size the role asked for.
+  const subjectNow = [actor(HERO), actor(S.other)].filter((a, idx, all) => a && all.indexOf(a) === idx);
+  const grow = /push/.test(move) ? 1 + .15 * eo(u) : /pull/.test(move) ? 1 - .12 * eo(u) : 1;
+  const fit = placeCamera(moved, tgt, subjectNow, S.deg || 40, (S.size || .40) * grow, S.headroom);
+  look(fit.from, fit.tgt, S.deg || 40);
   if (LIGHT) LIGHT.focusOn(tgt, S.ap == null ? 0.0015 : S.ap);
 }
 
