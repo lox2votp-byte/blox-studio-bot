@@ -42,6 +42,13 @@ export const ei = k => k * k * k;
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const lerpV = (a, b, k) => V(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k));
 export const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+// ---------- motion signals: pure functions of time, for a world that is never quite still ----------
+// a lamp that is not steady: 1 most of the time, dipping on a slow irregular beat
+export const flick = (t, amount = .10, rate = 2.2, sharp = 6) =>
+  1 - amount * Math.pow(Math.max(0, Math.sin(t * rate) * Math.sin(t * rate * 2.7 + 1.3)), sharp);
+// smooth wandering noise in roughly [-1, 1]: fog, handheld drift, cloth
+export const drift = (t, rate = .3, seed = 0) =>
+  Math.sin(t * rate + seed) * .6 + Math.sin(t * rate * 2.3 + seed * 3.1) * .3 + Math.sin(t * rate * 5.1 + seed * 7.7) * .1;
 export function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -177,6 +184,7 @@ const OVER = []; export const overlay = f => OVER.push(f);
 // shots: [[start, end, (t, u) => {...}], ...]; resets: called every frame before the shot (hide things)
 const RESET = []; export const onReset = f => RESET.push(f);
 const EXTRAS = []; export const extras = list => EXTRAS.push(...list);   // things the camera must not pass through
+const ALIVE = []; export const alive = f => ALIVE.push(f);               // called every frame, after the shot, before the render
 export function run(SHOTS, opt = {}) {
   const END = opt.end || Math.ceil((WD.at(-1)[2] + (opt.tail ?? 1.0)) * 4) / 4; window.END = END;
   const WHIP = opt.whip ?? .085, AMT = opt.whipAmount ?? .22; SHOTS.forEach(s => { s[1] = Math.min(s[1], END); });
@@ -200,6 +208,7 @@ export function run(SHOTS, opt = {}) {
     const dir = i % 2 ? 1 : -1, noWhip = opt.noWhip || [];
     if (i > 0 && tt - oa < WHIP && !noWhip.includes(i)) { const k = 1 - (tt - oa) / WHIP; camera.rotateY(dir * AMT * k * k); camera.rotateZ(dir * .05 * k); }
     if (i < SHOTS.length - 1 && ob - tt < WHIP && !noWhip.includes(i + 1)) { const k = 1 - (ob - tt) / WHIP; camera.rotateY(-dir * AMT * k * k); }
+    for (const f of ALIVE) f(t);
     sky.position.copy(camera.position); FOLLOW.forEach(o => o.position.set(camera.position.x, 0, camera.position.z));
     camera.updateProjectionMatrix(); composer.render();
     cx.clearRect(0, 0, W, H); cx.drawImage(renderer.domElement, 0, 0, W, H); OVER.forEach(f => f(cx, t)); caption(t);

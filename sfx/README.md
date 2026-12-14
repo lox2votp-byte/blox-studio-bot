@@ -1,5 +1,10 @@
 # Sound effects
 
+`hum.mp3` (low room tone) and `wind.mp3` (band-passed noise with a slow swell) are
+generated, not downloaded: `python scripts/gen_sfx.py` writes both from a fixed noise
+seed, so they carry no licence and always come out the same. That is the two beds a
+film needs most; the rest of the table below is still empty.
+
 The kit's own cues point at a shared library that is not shipped with it, so this
 folder starts empty. With nothing here the films are voice only, which is what the
 bot tells you at the end of a job.

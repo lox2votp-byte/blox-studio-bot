@@ -173,6 +173,40 @@ def _run(cmd, cwd=None, env=None, timeout=None, on_line=None):
     return "\n".join(tail)
 
 
+_CORE_DECL = re.compile(r"export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)")
+_CORE_LIST = re.compile(r"export\s*\{([^}]*)\}", re.S)
+_STORY_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*['\"]\./core\.js['\"]", re.S)
+
+
+def core_exports(src):
+    """Every name a core.js offers: export const/function/class, and export { a, b }."""
+    names = set(_CORE_DECL.findall(src))
+    for block in _CORE_LIST.findall(src):
+        for part in block.split(","):
+            part = part.strip()
+            if part:
+                names.add(part.split(" as ")[-1].strip())
+    return names
+
+
+def story_imports(proj):
+    """The names this project's story.js takes from ./core.js."""
+    story = Path(proj) / "web" / "story.js"
+    if not story.exists():
+        return set()
+    try:
+        src = story.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return set()
+    names = set()
+    for block in _STORY_IMPORT.findall(src):
+        for part in block.split(","):
+            part = part.strip()
+            if part:
+                names.add(part.split(" as ")[0].strip())
+    return names
+
+
 def refresh_engine(proj, kit_dir=None):
     """The kit's engine/core.js, copied into a project before it is packed.
 
@@ -197,6 +231,24 @@ def refresh_engine(proj, kit_dir=None):
             return []
     except Exception:
         pass
+    # The kit and the app are two trees and either can be the newer one. A core.js that
+    # cannot satisfy the project's own story.js is not an upgrade: copying it in leaves a
+    # module that fails to load, and a film that never draws a frame. Keep the project's
+    # own copy in that case and say which names were missing.
+    try:
+        wanted = story_imports(proj)
+        have = core_exports((engine / "core.js").read_text(encoding="utf-8", errors="replace"))
+        missing = sorted(wanted - have)
+        if missing:
+            log.warning(
+                "the kit at %s cannot replace the engine in %s: its core.js has no %s, and "
+                "the project's story.js imports %s from it. Keeping the project's own core.js",
+                Path(kit_dir or config.KIT_DIR), proj.name, ", ".join(missing),
+                ", ".join(missing))
+            return []
+    except Exception:
+        log.warning("could not compare the kit's core.js with %s", proj, exc_info=True)
+
     copied = []
     for name in ("core.js",):
         src = engine / name

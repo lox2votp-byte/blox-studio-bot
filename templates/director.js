@@ -1,7 +1,8 @@
 // Story director. The bot writes PLAN (staging + one camera setup per spoken line);
 // everything below is fixed logic, so a story only ever changes data, never code.
-import {THREE, scene, V, look, lerpV, lerp, clamp, eo, handheld, onReset, run, setTOD, extras, camera} from './core.js';
-import {pose, walk} from './kits/characters.js';
+import {THREE, scene, V, look, lerpV, lerp, clamp, eo, eio, handheld, onReset, run, setTOD, extras, camera, sun, hemi, alive, flick, drift} from './core.js';
+import {pose, walk, POSES} from './kits/characters.js';
+import {motes} from './kits/fx.js';
 
 const PLAN = __PLAN__;
 
@@ -42,6 +43,138 @@ function place(a, spec, t, u) {
   const pz = Object.assign({}, spec.pose || {});
   if (spec.walk) Object.assign(pz, walk(t, spec.walk[0], spec.walk[1]));
   pose(a, pz);
+}
+
+// ---------- motion: every shot travels, every figure breathes ----------
+// A line's place in the story picks its shot size and its camera move. Two neighbouring
+// shots never take the same move and no shot is locked off: a film of held frames is a
+// picture book, not a film.
+const ROLES = {
+  establish: { deg: 50, tight: 1.18, moves: ['push+crane', 'crane+pan'], gesture: '' },
+  travel: { deg: 46, tight: 1.00, moves: ['track', 'track+pan'], gesture: '' },
+  face: { deg: 36, tight: 0.88, moves: ['orbit', 'push+orbit'], gesture: 'think' },
+  detail: { deg: 42, tight: 0.95, moves: ['pan+crane', 'crane'], gesture: 'point' },
+  decision: { deg: 34, tight: 0.90, moves: ['push+handheld', 'orbit+handheld'], gesture: 'point' },
+  turn: { deg: 44, tight: 1.08, moves: ['orbit+pull', 'pull'], gesture: 'shrug' },
+  final: { deg: 52, tight: 1.14, moves: ['pull+crane', 'crane+pan'], gesture: 'wave' },
+};
+function roleOf(i) {
+  const S = PLAN.lines[i].shot || {};
+  if (S.role) return S.role;
+  const n = PLAN.lines.length;
+  if (i === 0) return 'establish';
+  if (i === n - 1) return 'final';
+  const order = ['travel', 'face', 'detail', 'decision', 'turn'];
+  return order[(i - 1) % order.length];
+}
+const ROLE = PLAN.lines.map((ln, i) => roleOf(i));
+const MOVE = [];
+PLAN.lines.forEach((ln, i) => {
+  const S = ln.shot || {};
+  const pool = (ROLES[ROLE[i]] || ROLES.face).moves;
+  const head = (m) => String(m || '').split('+')[0];
+  MOVE[i] = S.moveName || pool.find((m) => head(m) !== head(MOVE[i - 1])) || pool[0];
+});
+const sizeDeg = (i, S) => (S.degLock && S.deg ? S.deg : (ROLES[ROLE[i]] || ROLES.face).deg);
+// where the camera stands relative to the figure: a film that only ever shows a back is
+// one picture. front = on the side the figure faces, side = ninety degrees round.
+const VIEW = { establish: '', travel: '', face: 'front', detail: 'side', decision: 'front', turn: 'side', final: '' };
+// A tight set has no room for a camera eight metres in front of the figure, so the angle
+// is solved: try the wanted side and a few turns away from it, keep the one with the most
+// room, and never end up two metres from a shoulder.
+function angleView(kind, pos, tgt, H, want = 7.5) {
+  if (!kind || !H) return pos;
+  const r = Math.min(pos.clone().sub(tgt).length(), want);
+  const base = kind === 'front' ? H.fwd.clone() : V(H.fwd.z, 0, -H.fwd.x);
+  base.y = 0;
+  if (base.lengthSq() < 1e-6) return pos;
+  base.normalize();
+  const turns = kind === 'front' ? [0, .5, -.5, 1.0, -1.0, 1.6, -1.6] : [0, .6, -.6, 1.2, -1.2];
+  let best = null, bestScore = -1e9;
+  for (const a of turns) {
+    const dir = base.clone().applyAxisAngle(V(0, 1, 0), a).normalize();
+    const p = clampToWalls(tgt.clone().addScaledVector(dir, r), tgt);
+    const score = p.distanceTo(tgt) - Math.abs(a) * 1.8;
+    if (score > bestScore) { bestScore = score; best = p; }
+  }
+  return best || pos;
+}
+
+// a pose is a bag of numbers plus a face name: blend two of them
+function mixPose(a, b, k) {
+  const o = {};
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[key], y = b[key];
+    o[key] = typeof x === 'number' && typeof y === 'number' ? lerp(x, y, k) : (k > .5 ? (y === undefined ? x : y) : x);
+  }
+  return o;
+}
+// the head finds what the shot is about instead of staring past it
+function headYaw(spec, tgt) {
+  if (!tgt) return 0;
+  const p = spec.markAt ? spec.markAt : mark(spec.mark, spec.off);
+  const want = Math.atan2(tgt.x - p.x, tgt.z - p.z) - (spec.rot || 0);
+  return clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1, 1) * .7;
+}
+// one gesture, eased in and out inside the shot, on the lines that carry a decision
+function gestureAt(role, u, t) {
+  const name = (ROLES[role] || {}).gesture;
+  if (!name || !POSES[name]) return null;
+  const k = clamp((u - .28) / .18) * clamp((.90 - u) / .16);
+  if (k <= 0) return null;
+  return mixPose({}, POSES[name](t), eo(k));
+}
+function travelPoint(spec, dist, u) {
+  const p = mark(spec.mark, spec.off);
+  const f = V(Math.sin(spec.rot || 0), 0, Math.cos(spec.rot || 0));
+  const k = eio(u);
+  return V(p.x + f.x * dist * k, p.y, p.z + f.z * dist * k);
+}
+// the figure: walks when the shot travels, breathes, shifts weight and turns its head when it stands
+function animateHero(a, spec, t, u, i, tgt, travel) {
+  if (!a || !spec) return null;
+  const p = travel ? travelPoint(spec, travel, u) : mark(spec.mark, add(spec.off, (spec.move || [0, 0, 0]).map((v) => v * eo(u))));
+  a.visible = true;
+  a.position.set(p.x, p.y, p.z);
+  a.rotation.y = spec.rot || 0;
+  const base = Object.assign({}, spec.pose || {});
+  let live;
+  if (travel) {
+    live = Object.assign({}, walk(t, 6.2, .55), { e: base.e || 'neutral', hy: (base.hy || 0) * .5 });
+  } else {
+    const idle = POSES.idle(t);
+    const scan = Math.sin(t * .9 + i * 1.7) * .22;
+    const sway = Math.sin(t * 1.1 + i) * .10;
+    live = Object.assign(base, {
+      hx: (base.hx || 0) + idle.hx,
+      hy: (base.hy || 0) + headYaw(spec, tgt) + scan,
+      bob: idle.bob + Math.sin(t * 1.7) * .04,
+      lean: sway + (base.lean || 0),
+      aL: [(base.aL ? base.aL[0] : 0) + Math.sin(t * 1.3) * .10, 0, (base.aL ? base.aL[2] : 0) + .04 + Math.sin(t * .9) * .05],
+      aR: [(base.aR ? base.aR[0] : 0) + Math.sin(t * 1.3 + 2) * .10, 0, (base.aR ? base.aR[2] : 0) - .04 - Math.sin(t * .9 + 1) * .05],
+    });
+  }
+  const g = gestureAt(ROLE[i], u, t);
+  pose(a, g ? mixPose(live, g, .8) : live);
+  return p;
+}
+// the camera move: the framing comes from cameraFor, the travel comes from here
+function applyMove(name, pos, tgt, u, t) {
+  const d = pos.clone().sub(tgt);
+  const dist = d.length() || 1;
+  const dir = d.clone().normalize();
+  const right = new THREE.Vector3().crossVectors(V(0, 1, 0), dir).normalize();
+  const k = eio(u);
+  for (const part of String(name).split('+')) {
+    if (part === 'push') pos.copy(tgt).addScaledVector(dir, dist * lerp(1, .58, k));
+    else if (part === 'pull') pos.copy(tgt).addScaledVector(dir, dist * lerp(1, 1.32, k));
+    else if (part === 'orbit') pos.sub(tgt).applyAxisAngle(V(0, 1, 0), lerp(-.42, .42, k)).add(tgt);
+    else if (part === 'pan') { const s = dist * lerp(-.32, .32, k); pos.addScaledVector(right, s); tgt.addScaledVector(right, s * .55); }
+    else if (part === 'crane') pos.y += lerp(-1.2, 3.0, k) * Math.min(1, dist / 7);
+    else if (part === 'track') pos.addScaledVector(right, Math.sin(u * Math.PI) * .9);
+    else if (part === 'handheld') pos.add(handheld(t * 1.6, 1.4));
+  }
+  return clampToWalls(pos, tgt);
 }
 
 const monster = PLAN.monster && MON && MON[PLAN.monster.id]
@@ -123,7 +256,7 @@ function subjectHeight(a) {
 
 function heroRig(spec) {
   if (!spec) return null;
-  const p = mark(spec.mark, spec.off);
+  const p = spec.markAt ? spec.markAt.clone() : mark(spec.mark, spec.off);
   const rot = spec.rot || 0;
   return {
     p,
@@ -207,11 +340,14 @@ function cameraFor(S) {
   const done = (r) => {
     const wall = clampToWalls(r.from, r.tgtA);
     const u = fitUnion(wall, r.tgtA);
-    const f = framed(u.from, u.tgt, subject, deg);
+    // the role's tightness sets the margin, so a close shot really is closer instead of
+    // being pushed back to the same safe distance as every other shot
+    const f = framed(u.from, u.tgt, subject, deg, 1.18 * (S.tight || 1));
     return { from: f.from, to: f.from.clone().add(r.to.clone().sub(r.from)), tgtA: f.tgt, tgtB: f.tgt.clone().add(r.tgtB.clone().sub(r.tgtA)) };
   };
+  const tight = S.tight || 1;
   if (S.mode === 'behind' && H) {
-    const back = Math.max(S.back || 0, fit(h));
+    const back = Math.max(S.back || 0, fit(h)) * tight;
     const up = S.up == null ? h * 0.62 : S.up;
     const base = H.p.clone().sub(H.fwd.clone().multiplyScalar(back)).add(V(0, up, 0));
     const chest = V(H.p.x, H.p.y + h * 0.5, H.p.z);
@@ -219,7 +355,7 @@ function cameraFor(S) {
   }
   if (S.mode === 'face' && H) {
     const face = V(H.p.x, H.p.y + h * 0.88, H.p.z);
-    const dist = Math.max(S.dist || 0, fit(h * 0.62, S.deg || 34));
+    const dist = Math.max(S.dist || 0, fit(h * 0.62, S.deg || 34)) * tight;
     const base = face.clone()
       .add(H.fwd.clone().multiplyScalar(dist))
       .add(H.right.clone().multiplyScalar(S.side || 0))
@@ -250,8 +386,12 @@ function cameraFor(S) {
 
 function stage(i, t, u) {
   if (propGroup && propGroup.userData.update) propGroup.userData.update(t);
-  const S = PLAN.lines[i].shot;
-  place(actor(S.hero), S.hero, t, u);
+  const raw = PLAN.lines[i].shot;
+  const role = ROLE[i], move = MOVE[i];
+  const S = Object.assign({}, raw, { deg: sizeDeg(i, raw), tight: (ROLES[role] || ROLES.face).tight });
+  const travel = role === 'travel' ? 3.2 : 0;
+  // a travelling shot hands the camera a live position to frame, not a fixed mark
+  const HERO = travel && S.hero ? Object.assign({}, S.hero, { markAt: travelPoint(S.hero, travel, u) }) : S.hero;
   place(actor(S.other), S.other, t, u);
 
   if (monster) {
@@ -270,16 +410,40 @@ function stage(i, t, u) {
     if (set.userData[k] && S[k] != null) set.userData[k](S[k]);
   }
 
-  // camera: a slow drift from one point to another, never a whip
-  const cam = cameraFor(S);
-  const centre = (heroRig(S.hero || S.other) || {}).face || cam.tgtA;
+  // camera: the framing, then the move that carries it through the shot
+  const cam = cameraFor(Object.assign({}, S, { hero: HERO }));
+  const centre = (heroRig(HERO || S.other) || {}).face || cam.tgtA;
   const name = S.look || LOOK;
   if (LIGHT) LIGHT.lightSet(name, centre, { span: S.span || 44, fill: S.fill || 1, edge: S.edge || 1, bloomGain: S.bloomGain || 0.72 });
   else { try { setTOD(name); } catch (e) { /* the look list comes from lighting.js */ } }
 
-  look(lerpV(cam.from, cam.to, eo(u)).add(handheld(t, S.shake == null ? 0.35 : S.shake)), lerpV(cam.tgtA, cam.tgtB, eo(u)), S.deg || 40);
-  if (LIGHT) LIGHT.focusOn(cam.tgtA, S.ap == null ? 0.0015 : S.ap);
+  const tgt = lerpV(cam.tgtA, cam.tgtB, eo(u));
+  const view = VIEW[role] || '';
+  let pos = lerpV(cam.from, cam.to, eo(u)).add(handheld(t, S.shake == null ? 0.32 : S.shake));
+  if (view) pos = angleView(view, pos, tgt, heroRig(HERO));
+  const room = pos.distanceTo(tgt);
+  let moved = applyMove(move, pos, tgt, u, t);
+  // the move must not end up inside the figure: if a wall squeezed it in, keep the framing
+  if (moved.distanceTo(tgt) < Math.min(4.5, room * .75)) moved = pos;
+  // on a front or side view the figure turns its head to the lens; otherwise it scans the set
+  animateHero(actor(S.hero), S.hero, t, u, i, view ? moved : tgt, travel);
+  look(moved, tgt, S.deg || 40);
+  if (LIGHT) LIGHT.focusOn(tgt, S.ap == null ? 0.0015 : S.ap);
 }
+
+// ---------- the air is never still ----------
+// Dust in the beam, a lamp that is never quite steady, fog that breathes. Runs after the
+// shot has set its look, so the flicker lands on top of the light the shot chose.
+const air = motes({ n: 400, size: .48, col: 0xffe3a8, radius: 13, height: 11, rise: .9 });
+alive((t) => {
+  air.at(t, camera.position, 14, 12);
+  const k = flick(t, .17, 2.1, 5);
+  sun.intensity *= k;
+  hemi.intensity *= 1 - (1 - k) * .55;
+  scene.fog.near *= 1 + .05 * drift(t, .22);
+  scene.fog.far *= 1 + .06 * drift(t, .17, 2.1);
+  if (set.userData.alive) set.userData.alive(t);
+});
 
 onReset(() => {
   for (const a of Object.values(actors)) a.visible = false;

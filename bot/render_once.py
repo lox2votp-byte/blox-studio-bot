@@ -471,6 +471,87 @@ async def do_film(bot, job, proj, args):
               if receipt else ""))
 
 
+# ------------------------------------------------------------------ the sound cues
+
+def _cue_names(path):
+    """The names a cue file may be found under: its path inside a library, else its name."""
+    p = str(path or "")
+    if p.startswith("LIB:"):
+        p = p[4:]
+    p = p.replace("\\", "/")
+    return [n for n in (p, p.rsplit("/", 1)[-1]) if n]
+
+
+def resolve_cues(proj, sfx_dir=None):
+    """Point every cue at a file this machine actually has.
+
+    A project prepared on the app carries the app's own absolute paths
+    (/data/app/sfx/hum.mp3); a stock project carries LIB: paths into the library of the
+    machine that built it. Neither path exists on a runner, and mix.py opens every cue
+    with check=True, so one missing file fails the whole film. Look each file up by name
+    in the project's own sfx/ and then in the kit's sfx/, rewrite the path, and drop a cue
+    that is still missing with a log line instead of losing the film.
+    """
+    cues_path = Path(proj) / "cues.json"
+    summary = {"cues": 0, "kept": 0, "resolved": 0, "dropped": 0}
+    if not cues_path.exists():
+        return summary
+    try:
+        payload = json.loads(cues_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        log.warning("cues.json in %s is not readable (%s): the film runs without cues", proj, exc)
+        return summary
+    roots = [Path(proj) / "sfx", Path(sfx_dir or config.SFX_DIR)]
+    changed = False
+
+    def fix(cue):
+        """Rewrite one cue in place. True keeps it, False drops it."""
+        name = cue.get("file") or ""
+        if not name:
+            return True
+        raw = str(name)
+        here = Path(raw) if Path(raw).is_absolute() else Path(proj) / raw
+        if here.exists():
+            return True
+        for candidate in _cue_names(raw):
+            for root in roots:
+                found = root / candidate
+                if found.exists():
+                    cue["file"] = str(found)
+                    log.info("cue %s resolved to %s", raw, found)
+                    return "resolved"
+        log.warning("cue dropped, no file on this machine: %s (%s)", raw, cue.get("note") or "?")
+        return False
+
+    kept = []
+    for cue in payload.get("cues") or []:
+        summary["cues"] += 1
+        got = fix(cue)
+        if got is False:
+            summary["dropped"] += 1
+            changed = True
+        else:
+            if got == "resolved":
+                summary["resolved"] += 1
+                changed = True
+            else:
+                summary["kept"] += 1
+            kept.append(cue)
+    payload["cues"] = kept
+    music = payload.get("music")
+    if isinstance(music, dict) and music.get("file"):
+        if fix(music) is False:
+            log.warning("the music bed is missing: the film runs without it")
+            payload.pop("music", None)
+        else:
+            changed = True
+    if changed:
+        cues_path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    log.info("cues: %d kept, %d resolved from this machine, %d dropped",
+             summary["kept"], summary["resolved"], summary["dropped"])
+    return summary
+
+
 def read_job(proj, work, job_file="", job_id=0, chat_id=0, times="", fps=0,
              mode="", queue="bot", idea="", seconds=0):
     """The job for this run: the file that travels with the project, or the workflow inputs.
@@ -576,6 +657,9 @@ async def amain(argv=None):
             proj = unpack(archive, work)
         job = read_job(proj, work, args.job_file, args.job_id, args.chat_id, args.times,
                        args.fps, args.mode, args.queue, args.idea, args.seconds)
+        if args.mode == "film":
+            # before anything renders: a cue path from another machine must not fail the mix
+            resolve_cues(proj)
         site = bool(args.site or job.get("site"))
         args.site = site
         if site:
