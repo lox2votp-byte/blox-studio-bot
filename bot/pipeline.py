@@ -102,6 +102,7 @@ def prepare_job(job, notify, stills=True):
             "end": shot_plan["end"],
         }
     notify("لقطات المراجعة", 34)
+    times = kit.stills_times(proj, times)   # the names on disk are these times, not the asked-for ones
     log = kit.stills(proj, times)
     rate = kit.rate_ms(log) or 3600.0
     fps = int(config.RENDER_FPS)

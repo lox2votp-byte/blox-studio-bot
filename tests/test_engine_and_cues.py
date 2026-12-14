@@ -194,3 +194,25 @@ class NarrationFromProse(unittest.TestCase):
         from bot import llm
         lines = llm._sentences(["اول، ثاني، ثالث، رابع"], 4)
         self.assertEqual(len(lines), 4, lines)
+
+
+class StillsAreCollected(unittest.TestCase):
+    """The frames land on disk named after the times the kit drew, so the caller has to
+    resolve the same list before it looks for them. That mismatch reported "0 images"
+    with five frames sitting in the folder."""
+
+    def test_every_stills_caller_resolves_the_times_it_collects(self):
+        for name in ("render_once.py", "pipeline.py"):
+            src = (ROOT / "bot" / name).read_text(encoding="utf-8")
+            self.assertIn("kit.stills_times(", src, "%s must resolve the times before it collects" % name)
+
+    def test_the_names_the_kit_writes_are_the_names_the_caller_looks_for(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "job-0004-x"
+            proj.mkdir()
+            (proj / "shots.json").write_text(json.dumps(
+                {"end": 18.5, "shots": [[0.12, 3.53], [3.83, 6.84], [7.14, 9.99], [10.29, 13.14], [13.44, 17.55]]}))
+            times = kit.stills_times(proj, [])
+            names = ["t_%.2f.jpg" % t for t in times]
+            self.assertEqual(names, ["t_1.82.jpg", "t_5.33.jpg", "t_8.56.jpg", "t_11.71.jpg", "t_15.50.jpg"])

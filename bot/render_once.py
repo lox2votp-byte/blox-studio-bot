@@ -341,6 +341,10 @@ async def do_stills(bot, job, proj, args):
     times = job.get("times") or [float(t) for t in (args.times or "").split(",") if t.strip()]
     if getattr(args, "shots", 0):
         times = preview_times(proj, int(args.shots)) or times
+    # the times the kit will actually draw, resolved here too: the stills land on disk named
+    # after them, and a caller looking for names it never asked for finds nothing and
+    # reports "0 images" with the frames sitting right there
+    times = kit.stills_times(proj, times)
     note = Progress(bot, args.chat_id, args.note_id, every=10)
     await note("اللقطات", 10)
     log_text = await asyncio.to_thread(kit.stills, proj, times)
