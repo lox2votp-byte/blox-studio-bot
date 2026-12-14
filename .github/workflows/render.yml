@@ -125,9 +125,6 @@ jobs:
             --mode "${{ inputs.mode }}" \
             --job-file "job.json" \
             --job-id "${{ inputs.job_id }}" \
-            --queue "${{ inputs.queue }}" \
-            --idea "${{ inputs.idea }}" \
-            --seconds "${{ inputs.seconds }}" \
             --preview "${{ inputs.preview }}" \
             ${{ inputs.site == 'true' && '--site' || '' }} \
             --shots "${{ inputs.shots }}" \
