@@ -15,6 +15,9 @@ from pathlib import Path
 from . import checks, config, director, ideas, kit, llm, plan, timing, voice, voices
 
 log = logging.getLogger(__name__)
+# the same logger under a name no local can shadow: render_job keeps its build output in a
+# local called build_log, and this class of bug only shows on the happy path
+LOG = logging.getLogger(__name__)
 
 
 def _meta(idea, seconds, measured):
@@ -78,7 +81,7 @@ def prepare_job(job, notify, stills=True):
     asked = job.get("voice")
     voice_key = voices.normalize(asked) or voices.default_id()
     if asked and voices.normalize(asked) is None:
-        log.warning("job %s asked for unknown voice %r; using %s", job.get("id"), asked, voice_key)
+        LOG.warning("job %s asked for unknown voice %r; using %s", job.get("id"), asked, voice_key)
     notify("الصوت", 8)
     timed, total, _wav = voice.speak(lines, proj, on_step=notify, files=takes,
                                      voice_key=voice_key)
@@ -103,8 +106,8 @@ def prepare_job(job, notify, stills=True):
         }
     notify("لقطات المراجعة", 34)
     times = kit.stills_times(proj, times)   # the names on disk are these times, not the asked-for ones
-    log = kit.stills(proj, times)
-    rate = kit.rate_ms(log) or 3600.0
+    stills_log = kit.stills(proj, times)
+    rate = kit.rate_ms(stills_log) or 3600.0
     fps = int(config.RENDER_FPS)
     frames = max(1, int(round(shot_plan["end"] * fps)))
     estimate = frames * rate / 1000.0
@@ -155,9 +158,9 @@ def render_job(job, notify):
     watcher.start()
     try:
         if resuming:
-            log = kit.resume(proj, fps, end, timeout=6 * 3600)
+            build_log = kit.resume(proj, fps, end, timeout=6 * 3600)
         else:
-            log = kit.build(proj, "all", timeout=6 * 3600)
+            build_log = kit.build(proj, "all", timeout=6 * 3600)
     finally:
         stop.set()
 
@@ -165,7 +168,7 @@ def render_job(job, notify):
     if not video.exists():
         found = sorted(proj.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
         if not found:
-            raise RuntimeError("انتهى الرندر بلا ملف فيديو\n" + (log or "")[-1200:])
+            raise RuntimeError("انتهى الرندر بلا ملف فيديو\n" + (build_log or "")[-1200:])
         video = found[-1]
 
     notify("الفحص", 92)
@@ -201,7 +204,7 @@ def render_job(job, notify):
 
     # the ruler, in the log, on every film: half of a long afternoon went on a number that
     # looked like a property of the film when it was a property of the sampler
-    log.info("gate: motion %.2f norm %.2f luma %.1f over %d samples at %d fps (film %s fps), "
+    LOG.info("gate: motion %.2f norm %.2f luma %.1f over %d samples at %d fps (film %s fps), "
              "floor %.2f, stillest shot %s of %d",
              measured.get("motion") or 0, measured.get("motion_norm") or 0,
              measured.get("luma") or 0, measured.get("motion_frames") or 0,
@@ -212,7 +215,7 @@ def render_job(job, notify):
     # normalised to full contrast, and the shot's mean luma, so a still shot and a dark
     # shot can be told apart without another render
     for shot in measured.get("shots") or []:
-        log.info("gate: shot %d %.2fs-%.2fs motion %.2f norm %.2f luma %.1f",
+        LOG.info("gate: shot %d %.2fs-%.2fs motion %.2f norm %.2f luma %.1f",
                  shot["shot"], shot.get("start") or 0, shot.get("end") or 0,
                  shot.get("motion") or 0, shot.get("motion_norm") or 0, shot.get("luma") or 0)
 
@@ -248,6 +251,6 @@ def render_job(job, notify):
         takes = config.WORK_DIR / "voice"
         for folder in takes.glob("%s-*" % job["chat_id"]):
             shutil.rmtree(folder, ignore_errors=True)
-        log.info("removed the uploaded voice takes for job %s", job["id"])
+        LOG.info("removed the uploaded voice takes for job %s", job["id"])
     notify("التركيب", 100)
     return {"video": video, "sheet": sheet, "meta": meta, "seconds": seconds_real, "project": proj}
