@@ -711,7 +711,12 @@ async def amain(argv=None):
             # one line in the run log, not a traceback: the site's delivery failed
             raise SystemExit(str(exc))
     finally:
-        await bot.close()
+        try:
+            await bot.close()
+        except Exception as exc:
+            # a run whose film is already delivered must not fail at shutdown: Telegram
+            # flood control on the close call once turned a good film into a red run
+            log.warning("bot close: %s", exc)
     return 0
 
 

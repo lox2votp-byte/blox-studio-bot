@@ -56,12 +56,17 @@ def gemini_ready():
 
 
 def providers():
-    """The text providers, best first: Gemini, then OpenRouter. Only the usable ones."""
+    """The text providers, best first: OpenRouter, then Gemini. Only the usable ones.
+
+    OpenRouter goes first because it answers in seconds when it answers at all, while a
+    Gemini call on an exhausted key costs its whole timeout before the fallback starts.
+    Which one served is still written to the log.
+    """
     out = []
-    if gemini_ready():
-        out.append(("gemini", gemini_model()))
     if openrouter_ready():
         out.append(("openrouter", config.OPENROUTER_MODEL))
+    if gemini_ready():
+        out.append(("gemini", gemini_model()))
     return out
 
 
@@ -115,7 +120,7 @@ def _gemini_chat(messages, max_tokens, temperature):
     req.add_header("Content-Type", "application/json")
     req.add_header("x-goog-api-key", config.GEMINI_API_KEY)
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:200].decode("utf-8", "replace")
