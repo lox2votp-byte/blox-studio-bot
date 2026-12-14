@@ -150,7 +150,9 @@ public class MainActivity extends AppCompatActivity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setSupportMultipleWindows(true);
+        // one window only: a target="_blank" link arrives at shouldOverrideUrlLoading as a
+        // main-frame navigation, which is what routes t.me / wa.me / mailto out to their apps
+        s.setSupportMultipleWindows(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setGeolocationEnabled(false);
@@ -234,32 +236,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** target="_blank" links: send them through the same routing, never a second window. */
-    private class SiteChrome extends WebChromeClient {
-        @Override
-        public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-            final WebView probe = new WebView(MainActivity.this);
-            probe.setWebViewClient(new WebViewClient() {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                    route(req.getUrl().toString());
-                    v.post(v::destroy);
-                    return true;
-                }
-
-                @SuppressWarnings("deprecation")
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView v, String url) {
-                    route(url);
-                    v.post(v::destroy);
-                    return true;
-                }
-            });
-            WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-            transport.setWebView(probe);
-            resultMsg.sendToTarget();
-            return true;
-        }
+    /** The stock client keeps alert()/confirm() working; nothing else is needed. */
+    private static class SiteChrome extends WebChromeClient {
     }
 
     // ------------------------------------------------------------- routing
