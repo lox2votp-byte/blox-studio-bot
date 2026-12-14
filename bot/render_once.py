@@ -148,6 +148,38 @@ def verify_tarball(archive):
     return archive
 
 
+def refresh_engine(proj):
+    """A prepared project carries its own web/core.js, so an older film keeps the engine
+    it was packed with. When the kit's engine is newer - it has the shot-span fix - the
+    project's copy is replaced and the older film renders with the fixed engine. Never
+    the other way round: a kit without the fix leaves the project alone.
+    """
+    kit = os.environ.get("KIT_DIR") or ""
+    if not kit:
+        return False
+    src = Path(kit) / "engine" / "core.js"
+    dst = Path(proj) / "web" / "core.js"
+    try:
+        text = src.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return False
+    if "const SPAN" not in text:
+        log.warning("the kit engine at %s has no shot-span fix; keeping the project's own "
+                    "core.js", src)
+        return False
+    if not dst.exists():
+        return False
+    try:
+        if dst.read_text(encoding="utf-8", errors="replace") == text:
+            return False
+        dst.write_text(text, encoding="utf-8")
+        log.info("project engine refreshed from the kit (%s)", src)
+        return True
+    except Exception:
+        log.warning("could not refresh the project engine", exc_info=True)
+        return False
+
+
 def unpack(archive, workdir):
     verify_tarball(archive)
     with tarfile.open(archive, "r:gz") as tf:
@@ -526,6 +558,7 @@ async def amain(argv=None):
                 raise SystemExit("no project: pass --project-url (and --project-key), "
                                  "or --file-id, or --project for an unpacked directory")
             proj = unpack(archive, work)
+        refresh_engine(proj)
         job = read_job(proj, work, args.job_file, args.job_id,
                        args.chat_id, args.times, args.fps,
                        args.mode, args.queue, args.idea, args.seconds)
