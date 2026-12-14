@@ -218,7 +218,9 @@ def _openrouter_chat(messages, max_tokens=900, temperature=0.8):
         usage.get("total_cost", usage.get("cost", "n/a")),
     )
     message = ((payload.get("choices") or [{}])[0] or {}).get("message") or {}
-    text = message.get("content") or message.get("reasoning") or ""
+    # content only: "reasoning" is the model thinking aloud, not its answer. Using it as
+    # the answer is how prose narration and a missing idea JSON looked like success.
+    text = message.get("content") or ""
     if isinstance(text, list):   # some providers return content parts
         text = "".join(str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in text)
     if not text:

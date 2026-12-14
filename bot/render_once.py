@@ -355,22 +355,38 @@ async def do_stills(bot, job, proj, args):
     estimate = frames * rate / 1000.0
 
     folder = Path(proj) / "check" / "stills"
-    files = [folder / ("t_%.2f.jpg" % t) for t in times]
-    files = [f for f in files if f.exists()]
+    wanted = [folder / ("t_%.2f.jpg" % t) for t in times]
+    files = [f for f in wanted if f.exists()]
+    if not files:
+        # a stills run that produced nothing is a failure, not a zero to log and carry on
+        message = ("لم تُنتج أي لقطة: %s فارغ بعد %d لقطة مطلوبة (%s)"
+                   % (folder, len(wanted), ", ".join("%.2f" % t for t in times)))
+        log.error("%s", message)
+        if not args.no_state:
+            write_state(job["id"], {"phase": "failed", "error": message[:900],
+                                    "site": bool(getattr(args, "site", False) or job.get("site")),
+                                    "at": time.time()})
+        raise SiteError(message)
     lines = job.get("lines") or []
     site = bool(getattr(args, "site", False) or job.get("site"))
     media, ids, posted = [], [], []
     if site:
         # the site's own preview: the pictures land on the app's disk, nothing goes to a chat
-        if files:
-            try:
-                posted = await asyncio.to_thread(put_stills, job["id"], files, site_key())
-            except SiteError as exc:
-                log.error("%s", exc)
-                if not args.no_state:
-                    write_state(job["id"], {"phase": "failed", "error": str(exc)[:900],
-                                            "site": True, "at": time.time()})
-                raise
+        try:
+            posted = await asyncio.to_thread(put_stills, job["id"], files, site_key())
+        except SiteError as exc:
+            log.error("%s", exc)
+            if not args.no_state:
+                write_state(job["id"], {"phase": "failed", "error": str(exc)[:900],
+                                        "site": True, "at": time.time()})
+            raise
+        if not posted:
+            message = "لم تصل أي لقطة إلى الموقع: %d صورة جاهزة، صفر مرفوعة" % len(files)
+            log.error("%s", message)
+            if not args.no_state:
+                write_state(job["id"], {"phase": "failed", "error": message[:900],
+                                        "site": True, "at": time.time()})
+            raise SiteError(message)
     else:
         for i, f in enumerate(files):
             cap = lines[i] if i < len(lines) and isinstance(lines[i], str) else ""
