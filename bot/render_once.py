@@ -296,7 +296,10 @@ async def do_stills(bot, job, proj, args):
         # build.py has no default for the times argument and dies on an empty one
         times = preview_times(proj, 5)
     if not times:
-        raise SystemExit("the stills run named no times and the project has no shots.json")
+        # a project that has no shot plan yet (the site previews before the plan is made)
+        # still gets a look at the film: five moments spread across its length
+        end = float(job.get("seconds") or 15)
+        times = [round(end * f, 2) for f in (0.15, 0.35, 0.5, 0.65, 0.85)]
     note = Progress(bot, args.chat_id, args.note_id, every=10)
     await note("اللقطات", 10)
     log_text = await asyncio.to_thread(kit.stills, proj, times)
@@ -545,7 +548,12 @@ async def amain(argv=None):
         else:
             await do_film(bot, job, proj, args)
     finally:
-        await bot.close()
+        try:
+            await bot.close()
+        except Exception as exc:
+            # a run whose film is already delivered must not fail at shutdown: Telegram
+            # flood control on the close call once turned a good film into a red run
+            log.warning("bot close: %s", exc)
     return 0
 
 
