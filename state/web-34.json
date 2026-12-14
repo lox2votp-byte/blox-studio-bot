@@ -1,0 +1,6 @@
+{
+ "phase": "failed",
+ "error": "film upload failed: HTTP 403, the worker key was refused [error code: 1010]",
+ "site": true,
+ "at": 1797253920.2566557
+}
