@@ -9,10 +9,14 @@ from pathlib import Path
 
 MIN_LUMA = 30.0
 MAX_BLACK = 0.3
-# motion: mean absolute luma difference between consecutive frames, on the source frame
-# rate, 0-255 scale. Measured on this kit: a film that is a set of held pictures scores
-# 0.81 over the whole film and 0.62 in its stillest shot; a film where the camera and the
-# figure move scores 3.02 and 2.05 in its stillest shot. The floor sits between them.
+# motion: mean absolute luma difference between consecutive samples, 0-255 scale. The
+# floors below were measured at 20 samples a second: a film that is a set of held pictures
+# scores 0.81 over the whole film and 0.62 in its stillest shot, a film where the camera
+# and the figure move scores 3.02 and 2.05. The metric is defined at that rate and at no
+# other: at 60 samples a second three frames pass between samples, every difference is
+# about a third of what it is at 20, and a floor of 1.6 would fail every 60 fps film by
+# construction. So the sampler is pinned to MOTION_FPS whatever the film's own rate is.
+MOTION_FPS = 20
 MIN_MOTION = 1.6
 MIN_SHOT_MOTION = 1.2
 
@@ -61,14 +65,17 @@ def luma_and_black(path):
     }
 
 
-def motion(path, fps=60, shots=None):
-    """How much the picture changes from one source frame to the next.
+def motion(path, fps=None, shots=None):
+    """How much the picture changes from one sample to the next, at a fixed 20 a second.
 
-    tblend difference turns each frame into |frame - previous|; signalstats reports its
-    mean luma. The film is sampled at the render frame rate first, because the encode
-    duplicates frames to reach 60 fps and duplicated pairs would count as stillness.
+    tblend difference turns each sample into |sample - previous|; signalstats reports its
+    mean luma. The film is resampled to MOTION_FPS first, so the number means the same
+    thing whether the film itself runs at 20, 30 or 60 fps: the floors were calibrated at
+    20, and sampling a 60 fps film at 60 made every real film score about a third of its
+    true motion and fail a floor it never should have met. `fps` is only recorded, never
+    used to pick the sampling rate.
     """
-    step = max(1, int(round(fps or 60)))
+    step = max(1, int(MOTION_FPS))
     out = _stderr(
         [
             "-i", path,
@@ -82,6 +89,7 @@ def motion(path, fps=60, shots=None):
     values = [v for _, v in series]
     info = {
         "motion_fps": step,
+        "film_fps": int(fps) if fps else None,
         "motion_frames": len(values),
         "motion": round(sum(values) / len(values), 2) if values else None,
         "motion_min": round(min(values), 2) if values else None,
@@ -106,7 +114,7 @@ def motion(path, fps=60, shots=None):
     return info
 
 
-def verify(path, fps=60, shots=None):
+def verify(path, fps=None, shots=None):
     info = probe(path)
     luma = luma_and_black(path)
     info.update(luma)
