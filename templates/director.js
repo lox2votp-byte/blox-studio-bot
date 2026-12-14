@@ -500,7 +500,10 @@ function stage(i, t, u) {
   // where the figure is: a push grows it a little and a pull shrinks it, and everything
   // else keeps the size the role asked for.
   const subjectNow = [actor(HERO), actor(S.other)].filter((a, idx, all) => a && all.indexOf(a) === idx);
-  const grow = /push/.test(move) ? 1 + .15 * eo(u) : /pull/.test(move) ? 1 - .12 * eo(u) : 1;
+  // the fit re-places the camera at the size the role asked for, so a push reads as a push
+  // only through the figure growing: 15% was too little to be seen, and a shot with no
+  // crane or orbit in it then sat near the motion floor
+  const grow = /push/.test(move) ? 1 + .30 * eo(u) : /pull/.test(move) ? 1 - .24 * eo(u) : 1;
   const fit = placeCamera(moved, tgt, subjectNow, S.deg || 40, (S.size || .40) * grow, S.headroom);
   look(fit.from, fit.tgt, S.deg || 40);
   if (LIGHT) LIGHT.focusOn(tgt, S.ap == null ? 0.0015 : S.ap);
