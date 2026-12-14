@@ -258,7 +258,23 @@ def code_unknown():
     return "%s لا أعرف هذا الرمز\n%s تأكد من الحروف، أو انتظر الرمز القادم" % (WARN, WAIT)
 
 
-CODE_TIERS = ((100, 10), (500, 50), (900, 90))
+# ---- the prices, in one place -------------------------------------------------------
+# His four packages, confirmed by him: 100 = 10, 300 = 30, 500 = 100, 900 = 300 dollars.
+# The curve is deliberate (the small packages are the cheapest per point and the big ones
+# are not), so nothing may "fix" it, and no per-point comparison is shown anywhere.
+# The shop page and the owner's mint buttons both read these constants, so a price change
+# is one edit here and the two can never drift apart again.
+SHOP_PRICE_100 = 10
+SHOP_PRICE_300 = 30
+SHOP_PRICE_500 = 100
+SHOP_PRICE_900 = 300
+
+# the shop: all four packages, in the order the page shows them
+SHOP_TIERS = ((100, SHOP_PRICE_100), (300, SHOP_PRICE_300),
+              (500, SHOP_PRICE_500), (900, SHOP_PRICE_900))
+# the owner's mint buttons: the same three big tiers at the same prices. 300 is not a
+# mint button, so it is deliberately not in this row.
+CODE_TIERS = ((100, SHOP_PRICE_100), (500, SHOP_PRICE_500), (900, SHOP_PRICE_900))
 # what one point buys: the film length that costs exactly one point
 FILM_SECONDS = 20
 
@@ -321,23 +337,54 @@ def delivered_note(balance_text):
     return "%s انتهى الفيلم\n%s رصيدك: %s" % (DONE, BALANCE, balance_text)
 
 
-def buy_text(contact=None):
-    """«شراء محاولات» in the bot: the same three packages as the mini app page."""
-    lines = ["%s شراء محاولات" % POINTS, ""]
-    for value, price in CODE_TIERS:
-        lines.append("%s %d نقطة = %d دولار" % (POINTS, value, price))
+def price_text(price):
+    """A package price as it reads on a phone: 10 دولار."""
+    return "%d دولار" % int(price)
+
+
+def charge_text():
+    """His own wording for charging a package, with the four tiers and their prices.
+
+    One message, emoji where he put them, prices from SHOP_TIERS so the bot and the shop
+    page can never disagree.
+    """
+    lines = [
+        "أهلاً بك في %s 👋✨" % NAME,
+        "",
+        "يسعدنا خدمتك ❤️",
+        "",
+        "💎 لشحن الباقة، المرجو اختيار الباقة:",
+        "",
+    ]
+    marks = ("⭐", "🔥", "👑", "💎")
+    for mark, (value, price) in zip(marks, SHOP_TIERS):
+        lines.append("%s %d نقطة = %s" % (mark, value, price_text(price)))
     lines += [
         "",
-        "%s فيلم مدته 20 ثانية يكلّف نقطة واحدة" % FILM,
-        "",
-        "%s الدفع خارج البوت: افتح الزر في الأسفل واختر الحزمة" % LINK,
+        "📩 اختر الباقة المناسبة لك،",
+        "وسيتم التواصل معك لإتمام الشحن في أسرع وقت ⚡",
     ]
-    if contact:
-        lines.append("%s راسل صاحب البوت: %s" % (LINK, contact))
-    else:
-        lines.append("%s اطلب الرمز من صاحب البوت في المجموعة." % LINK)
-    lines.append("%s بعد الدفع يصلك رمز من خمسة حروف، ترسله لي هنا." % DONE)
     return "\n".join(lines)
+
+
+def contact_message(value=None, price=None):
+    """The message that opens already written, naming the package when one is known.
+
+    His words, line for line: the second line carries the package's points and price next
+    to the 💎, so he knows what the person wants before they type anything.
+    """
+    if value is None:
+        want = "أريد شحن الباقة 💎"
+    else:
+        want = "أريد شحن الباقة 💎 %d نقطة · %s" % (int(value), price_text(price))
+    return "\n".join([
+        "👋 أهلاً وسهلاً",
+        "",
+        want,
+        "ممكن تفاصيل الشحن من فضلك؟",
+        "",
+        "شكراً لك ❤️",
+    ])
 
 
 def remote_wait(minutes):

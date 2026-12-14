@@ -114,49 +114,64 @@ def shop_url():
     return "%s/shop" % (config.SITE_URL or "").rstrip("/")
 
 
-def shop_row(private=True):
-    """«شراء محاولات»: the mini app in a private chat, a plain link everywhere else.
+def contact_link(with_text=True, value=None, price=None):
+    """The chat with the owner, and the message already written when a bot can pass it.
 
-    A web_app button only opens in a private chat, and an old client that does not
-    know the type shows nothing at all. The URL button is the same page in the
-    browser, so the button is never dead.
+    A bot cannot prefill a message itself: the t.me link with ?text= is the mechanism, and
+    the person only presses send. With a package given, the message names it. The link is
+    built by `webapp.shop.links`, the same function the shop page uses, so a button and the
+    page's row for one package are the same link.
     """
-    from telegram import InlineKeyboardButton, WebAppInfo
+    from .webapp import shop as web_shop
 
-    url = shop_url()
+    made = web_shop.links(value, price)
+    return made["tg"] if with_text else made["tg_plain"]
+
+
+def packages_keyboard(private=True, deep=True):
+    """His charging message, then one button per package, then the shop page.
+
+    Each package button is a t.me link carrying the message ready to send, so pressing it
+    opens the chat with the owner and nothing else to type. The last button opens the
+    mini app for anyone who wants the full page.
+    """
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+
+    rows = [[InlineKeyboardButton("%d نقطة = %s" % (value, style.price_text(price)),
+                                  url=contact_link(deep, value, price))]
+            for value, price in style.SHOP_TIERS]
+    page = shop_url()
     if private:
         try:
-            return [InlineKeyboardButton("شراء محاولات", web_app=WebAppInfo(url=url),
-                                         style="success")]
+            rows.append([InlineKeyboardButton("صفحة الشراء",
+                                              web_app=WebAppInfo(url=page), style="success")])
         except Exception as exc:
             log.warning("web_app button unavailable (%s: %s); using the plain link",
                         type(exc).__name__, exc)
-    return [InlineKeyboardButton("شراء محاولات", url=url, style="success")]
-
-
-def shop_keyboard(private=True):
-    from telegram import InlineKeyboardMarkup
-
-    return InlineKeyboardMarkup([shop_row(private)])
+            rows.append([InlineKeyboardButton("صفحة الشراء", url=page, style="success")])
+    else:
+        rows.append([InlineKeyboardButton("صفحة الشراء", url=page, style="success")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def send_shop(update, context):
-    """The packages in text, then one button that opens the mini app page."""
+    """His charging message, the four packages as buttons, then the shop page."""
     chat = update.effective_chat
     private = (getattr(chat, "type", "") or "private") == "private"
-    text = style.buy_text(config.OWNER_CONTACT)
+    text = style.charge_text()
     try:
         await context.bot.send_message(chat_id=chat.id, text=text,
-                                       reply_markup=shop_keyboard(private),
+                                       reply_markup=packages_keyboard(private, deep=True),
                                        disable_web_page_preview=True)
     except Exception as exc:
-        # a group, or a client that refuses the button type: the same page as a link
-        log.warning("shop button refused (%s: %s); sending the plain link",
+        # a client that refuses the link with text, or the web_app button: the same chat
+        # opens without the message written, and the page link goes in the text
+        log.warning("the package buttons were refused (%s: %s); sending plain chat links",
                     type(exc).__name__, exc)
-        await context.bot.send_message(chat_id=chat.id,
-                                       text="%s\n%s" % (text, shop_url()),
-                                       reply_markup=shop_keyboard(False),
-                                       disable_web_page_preview=True)
+        await context.bot.send_message(
+            chat_id=chat.id, text="%s\n%s" % (text, shop_url()),
+            reply_markup=packages_keyboard(private, deep=False),
+            disable_web_page_preview=True)
 
 
 async def shop_cmd(update, context: ContextTypes.DEFAULT_TYPE):
@@ -166,17 +181,17 @@ async def shop_cmd(update, context: ContextTypes.DEFAULT_TYPE):
     await send_shop(update, context)
 
 
-def _private_chat(update):
-    chat = getattr(update, "effective_chat", None)
-    return (getattr(chat, "type", "") or "private") == "private"
+def menu_keyboard(user):
+    """The /start menu: no idea list, one button per row, full width.
 
-
-def menu_keyboard(user, private=True):
-    """The /start menu: no idea list, one button per row, full width."""
+    «شراء محاولات» sends the charging message with the four packages as buttons, so the
+    first tap shows the prices and the second opens the chat with the message written. The
+    shop page is the last button on that message.
+    """
     rows = [[InlineKeyboardButton("أفكار أخرى", callback_data="p:0", style="success")]]
     if points.is_owner(user.id):
         rows.append([InlineKeyboardButton("إنشاء كود", callback_data="mint", style="primary")])
-    rows.append(shop_row(private))
+    rows.append([InlineKeyboardButton("شراء محاولات", callback_data="buy", style="success")])
     rows.append([InlineKeyboardButton("استبدال الكود", callback_data="redeem", style="primary")])
     if config.STOCK_ON:
         rows.append([InlineKeyboardButton("فيديوهات جاهزة", callback_data="stock:get",
@@ -361,7 +376,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     photo=fh,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=menu_keyboard(user, private=_private_chat(update)),
+                    reply_markup=menu_keyboard(user),
                 )
             store.set_pref(user.id, "welcomed", "1")
         except Exception as exc:
@@ -374,7 +389,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption,
             parse_mode="HTML",
             disable_web_page_preview=True,
-            reply_markup=menu_keyboard(user, private=_private_chat(update)),
+            reply_markup=menu_keyboard(user),
         )
     store.set_pref(user.id, "menu_msg", msg.message_id)
 
