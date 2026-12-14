@@ -137,20 +137,20 @@ def packages_keyboard(private=True, deep=True):
     """
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
-    rows = [[InlineKeyboardButton("%s %d نقطة = %s" % (color(i), value, style.price_text(price)),
-                                  url=contact_link(deep, value, price))]
+    rows = [[InlineKeyboardButton("%s %d نقطة = %s" % (TIER_EMOJI[i % len(TIER_EMOJI)], value, style.price_text(price)),
+                                  url=contact_link(deep, value, price), style=styled("success"))]
             for i, (value, price) in enumerate(style.SHOP_TIERS)]
     page = shop_url()
     if private:
         try:
-            rows.append([InlineKeyboardButton("صفحة الشراء",
+            rows.append([InlineKeyboardButton("🛍️ صفحة الشراء",
                                               web_app=WebAppInfo(url=page), style="success")])
         except Exception as exc:
             log.warning("web_app button unavailable (%s: %s); using the plain link",
                         type(exc).__name__, exc)
-            rows.append([InlineKeyboardButton("صفحة الشراء", url=page, style="success")])
+            rows.append([InlineKeyboardButton("🛍️ صفحة الشراء", url=page, style="success")])
     else:
-        rows.append([InlineKeyboardButton("صفحة الشراء", url=page, style="success")])
+        rows.append([InlineKeyboardButton("🛍️ صفحة الشراء", url=page, style="success")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -181,15 +181,53 @@ async def shop_cmd(update, context: ContextTypes.DEFAULT_TYPE):
     await send_shop(update, context)
 
 
-# Telegram has no button colour, so a list of choices is coloured by a leading square, one
-# per position: the first choice blue, the second green, then yellow, orange, red and on
-# round the palette. Actions (back, cancel, shop) stay plain, so a colour always means
-# "this is one of the choices", never "this is a button".
-BUTTON_COLORS = ("🟦", "🟩", "🟨", "🟧", "🟥", "🟪", "🟫", "⬛", "⬜")
+# Telegram has no button colour, so every button leads with a symbol that says what it is.
+# An idea keeps the same symbol every time it appears: the six in the catalog have their
+# own, and a new title gets a stable one from the pool that nothing else on that keyboard
+# is already using, so two ideas never look alike.
+IDEA_EMOJI = {
+    "المنارة": "🗼",
+    "الدرجة الزائدة": "🎢",
+    "المفتاح": "🔑",
+    "آخر قطار": "🚂",
+    "القوس": "🏹",
+    "العربة": "🛒",
+}
+IDEA_POOL = ("👻", "🌙", "🚪", "🕯️", "🪞", "🐍",
+             "⚰️", "🏚️", "🩸", "🎭", "🌊", "🕰️",
+             "🪓", "🧿", "🕳️", "🔦")
+DURATION_EMOJI = ("⏱️", "⏳", "⌛")
+VOICE_EMOJI = {"calm": "🌙", "clear": "🔔", "female": "👩"}
+TIER_EMOJI = ("💠", "💎", "👑", "🏆")
 
 
-def color(i):
-    return BUTTON_COLORS[i % len(BUTTON_COLORS)]
+def idea_emoji(title, used):
+    """One symbol per idea, stable for a title, never twice on the same keyboard."""
+    title = (title or "").strip()
+    mark = IDEA_EMOJI.get(title)
+    if not mark or mark in used:
+        start = sum(ord(c) for c in title) % len(IDEA_POOL)
+        for step in range(len(IDEA_POOL)):
+            candidate = IDEA_POOL[(start + step) % len(IDEA_POOL)]
+            if candidate not in used:
+                mark = candidate
+                break
+    used.add(mark)
+    return mark
+
+
+# The only three button styles the Bot API takes. This library (22.8) ships exactly these
+# names as KeyboardButtonStyle.PRIMARY/SUCCESS/DANGER and passes them through untouched
+# (BLUE/GREEN/RED are aliases of the same strings). Every style goes through this check so
+# a typo fails here, loudly, instead of leaving a button quietly uncoloured.
+BUTTON_STYLES = ("primary", "success", "danger")
+
+
+def styled(name):
+    if name not in BUTTON_STYLES:
+        raise ValueError("unknown button style %r; use one of %s"
+                         % (name, ", ".join(BUTTON_STYLES)))
+    return name
 
 
 def menu_keyboard(user):
@@ -198,24 +236,31 @@ def menu_keyboard(user):
     «شراء محاولات» sends the charging message with the four packages as buttons, so the
     first tap shows the prices and the second opens the chat with the message written. The
     shop page is the last button on that message.
+
+    Colour: primary for the path that moves a film forward, success for anything that
+    spends or adds attempts, danger only for a cancel. One colour per row, never a mix.
     """
-    rows = [[InlineKeyboardButton("أفكار أخرى", callback_data="p:0", style="success")]]
+    rows = [[InlineKeyboardButton("🎲 أفكار أخرى", callback_data="p:0",
+                                  style=styled("primary"))]]
     if points.is_owner(user.id):
-        rows.append([InlineKeyboardButton("إنشاء كود", callback_data="mint", style="primary")])
-    rows.append([InlineKeyboardButton("شراء محاولات", callback_data="buy", style="success")])
-    rows.append([InlineKeyboardButton("استبدال الكود", callback_data="redeem", style="primary")])
+        rows.append([InlineKeyboardButton("🎬 إنشاء كود", callback_data="mint",
+                                          style=styled("primary"))])
+    rows.append([InlineKeyboardButton("💳 شراء محاولات", callback_data="buy",
+                                      style=styled("success"))])
+    rows.append([InlineKeyboardButton("🎟️ استبدال الكود", callback_data="redeem",
+                                      style=styled("success"))])
     if config.STOCK_ON:
-        rows.append([InlineKeyboardButton("فيديوهات جاهزة", callback_data="stock:get",
-                                          style="success")])
+        rows.append([InlineKeyboardButton("🎁 فيديوهات جاهزة", callback_data="stock:get",
+                                          style=styled("primary"))])
     return InlineKeyboardMarkup(rows)
 
 
 def mint_keyboard():
-    """The owner's three values, one button per row, full width."""
+    """The owner's three values, one button per row, full width: money, so green."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-    rows = [[InlineKeyboardButton("%s %d نقطة = %d دولار" % (color(i), value, price),
-                                  callback_data="mint:%d" % value, style="success")]
+    rows = [[InlineKeyboardButton("%s %d نقطة = %d دولار" % (TIER_EMOJI[i % len(TIER_EMOJI)], value, price),
+                                  callback_data="mint:%d" % value, style=styled("success"))]
             for i, (value, price) in enumerate(style.CODE_TIERS)]
     return InlineKeyboardMarkup(rows)
 
@@ -224,13 +269,15 @@ def idea_keyboard(catalog, index=0, extra=None):
     items, index, total = ideas.page(catalog, index)
     start = index * ideas.PAGE_SIZE
     rows = []
+    used = set()
     for offset, idea in enumerate(items):
         n = start + offset + 1
-        rows.append([InlineKeyboardButton("%s %d · %s" % (color(n - 1), n, idea["title"]),
-                                          callback_data="i:%d" % n)])
+        rows.append([InlineKeyboardButton("%s %d · %s" % (idea_emoji(idea["title"], used), n,
+                                                             idea["title"]),
+                                          callback_data="i:%d" % n, style=styled("primary"))])
     if total > 1:
-        rows.append([InlineKeyboardButton("أفكار أخرى", callback_data="p:%d" % (index + 1),
-                                          style="success")])
+        rows.append([InlineKeyboardButton("🎲 أفكار أخرى", callback_data="p:%d" % (index + 1),
+                                          style=styled("primary"))])
     for row in extra or []:
         rows.append(row)
     return InlineKeyboardMarkup(rows)
@@ -243,29 +290,38 @@ def idea_text(n, idea):
 
 def duration_keyboard(index, idea):
     durs = [config.TEST_SECONDS] if config.TEST_MODE else idea.get("durations", [20, 30])
-    row = [InlineKeyboardButton("%s %d ثانية · %s" % (color(i), s, points.word(points.cost_for(s))),
-                                callback_data="d:%d:%d" % (index, s)) for i, s in enumerate(durs)]
+    row = [InlineKeyboardButton("%s %d ثانية · %s" % (DURATION_EMOJI[i % len(DURATION_EMOJI)], s,
+                                                       points.word(points.cost_for(s))),
+                                callback_data="d:%d:%d" % (index, s), style=styled("primary"))
+           for i, s in enumerate(durs)]
     return InlineKeyboardMarkup([
         row,
-        [InlineKeyboardButton("استمع للأصوات", callback_data="s:0:%d" % index, style="primary")],
-        [InlineKeyboardButton("استخدم صوتي", callback_data="v:%d" % index, style="success")],
-        [InlineKeyboardButton("رجوع للأفكار", callback_data="menu", style="danger")],
+        [InlineKeyboardButton("🎧 استمع للأصوات", callback_data="s:0:%d" % index,
+                              style=styled("primary"))],
+        [InlineKeyboardButton("🎙️ استخدم صوتي", callback_data="v:%d" % index,
+                              style=styled("primary"))],
+        [InlineKeyboardButton("↩️ رجوع للأفكار", callback_data="menu")],
     ])
 
 
 def voice_duration_keyboard(index, idea):
     durs = [config.TEST_SECONDS] if config.TEST_MODE else idea.get("durations", [20, 30])
-    row = [InlineKeyboardButton("%s %d ثانية · %s" % (color(i), s, points.word(points.cost_for(s))),
-                                callback_data="vs:%d:%d" % (index, s)) for i, s in enumerate(durs)]
-    return InlineKeyboardMarkup([row, [InlineKeyboardButton("إلغاء", callback_data="vx")]])
+    row = [InlineKeyboardButton("%s %d ثانية · %s" % (DURATION_EMOJI[i % len(DURATION_EMOJI)], s,
+                                                       points.word(points.cost_for(s))),
+                                callback_data="vs:%d:%d" % (index, s), style=styled("primary"))
+           for i, s in enumerate(durs)]
+    return InlineKeyboardMarkup([row, [InlineKeyboardButton("✖️ إلغاء", callback_data="vx",
+                                                          style=styled("danger"))]])
 
 
 def voice_picker(index, seconds):
-    rows = [[InlineKeyboardButton("%s %s" % (color(i), voice.VOICES[k]["label"]),
-                                  callback_data="b:%d:%d:%s" % (index, seconds, k))]
-            for i, k in enumerate(("calm", "clear", "female"))]
-    rows.append([InlineKeyboardButton("استخدم صوتي", callback_data="vs:%d:%d" % (index, seconds), style="success")])
-    rows.append([InlineKeyboardButton("رجوع", callback_data="i:%d" % index)])
+    rows = [[InlineKeyboardButton("%s %s" % (VOICE_EMOJI[k], voice.VOICES[k]["label"]),
+                                  callback_data="b:%d:%d:%s" % (index, seconds, k),
+                                  style=styled("primary"))]
+            for k in ("calm", "clear", "female")]
+    rows.append([InlineKeyboardButton("🎙️ استخدم صوتي", callback_data="vs:%d:%d" % (index, seconds),
+                                      style=styled("primary"))])
+    rows.append([InlineKeyboardButton("↩️ رجوع", callback_data="i:%d" % index)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -764,7 +820,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             % (idea["title"], seconds, len(lines), len(lines), script_text(lines)),
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("تم، اصنع الفيديو", callback_data="vd:%d" % index)],
-                [InlineKeyboardButton("إلغاء", callback_data="vx")],
+                [InlineKeyboardButton("✖️ إلغاء", callback_data="vx")],
             ]),
         )
         return
