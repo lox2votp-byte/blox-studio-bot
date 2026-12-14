@@ -11,6 +11,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export { THREE, RoundedBoxGeometry };
 
 export const W = 1080, H = 1920;
+// a smaller 3D buffer: the frame is still 1080x1920, only the 3D softens
+export const RS = Math.min(1, Math.max(.25, +(globalThis.RES_SCALE || 1)));
+export const RW = Math.round(W * RS), RH = Math.round(H * RS);
+export const LIGHT = RS < 0.5;
 await Promise.all([document.fonts.load('800 84px Pop'), document.fonts.load('400 104px Ar')]).catch(() => { });
 export const CFG = await (await fetch('config.json').catch(() => null))?.json().catch(() => ({})) || {};
 const TFILE = new URLSearchParams(location.search).get('timing') || 'timing.json';
@@ -56,16 +60,16 @@ export const group = (...kids) => { const g = new THREE.Group(); kids.forEach(k 
 
 // ---------- renderer + post ----------
 export const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(W, H, false); renderer.setPixelRatio(1);
+renderer.setSize(RW, RH, false); renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !LIGHT; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(40, W / H, .1, 4000);
-const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType });
+const rt = new THREE.WebGLRenderTarget(RW, RH, { samples: RS < 1 ? 0 : 4, type: LIGHT ? THREE.UnsignedByteType : THREE.HalfFloatType });
 export const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 export const bokeh = new BokehPass(scene, camera, { focus: 10, aperture: .002, maxblur: .012 }); composer.addPass(bokeh);
-export const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .45, .55, .86); composer.addPass(bloom);
+export const bloom = new UnrealBloomPass(new THREE.Vector2(RW, RH), .45, .55, .86); if (!LIGHT) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 export const grade = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, sat: { value: 1.25 }, con: { value: 1.08 }, tint: { value: new THREE.Vector3(1, 1, 1) }, vig: { value: .28 }, flash: { value: 0 }, flashCol: { value: new THREE.Vector3(.75, .7, 1) } },
@@ -177,17 +181,28 @@ export function run(SHOTS, opt = {}) {
   const END = opt.end || Math.ceil((WD.at(-1)[2] + (opt.tail ?? 1.0)) * 4) / 4; window.END = END;
   const WHIP = opt.whip ?? .085, AMT = opt.whipAmount ?? .22; SHOTS.forEach(s => { s[1] = Math.min(s[1], END); });
   window.SHOTLIST = SHOTS.map(s => [+s[0].toFixed(2), +s[1].toFixed(2)]);
+  // The narration leaves a pause between lines, so consecutive shots do not touch. A frame
+  // whose time landed in one of those pauses used to fall through to the last shot and be
+  // evaluated seconds outside its own window: the camera was pushed out of the lit set and
+  // the frame came out black (four black cuts in a 15 s film). Now a shot owns the pause
+  // that follows it and holds its last frame there, so every frame belongs to one shot.
+  const OWN = SHOTS.map(s => [s[0], s[1]]);
+  const SPAN = SHOTS.map((s, i) => [s[0], Math.max(s[1], i + 1 < SHOTS.length ? SHOTS[i + 1][0] : END)]);
+  const EPS = 1e-3;
   window.seek = (t) => {
     grade.uniforms.flash.value = 0; shadowAt(0, 0, 70); RESET.forEach(f => f(t));
-    const n = SHOTS.findIndex(s => t >= s[0] && t < s[1]); const i = n < 0 ? SHOTS.length - 1 : n, [a, b, fn] = SHOTS[i];
-    fn(t, clamp((t - a) / (b - a)));
+    let n = SPAN.findIndex(s => t >= s[0] && t < s[1]);
+    if (n < 0) n = t < SPAN[0][0] ? 0 : SPAN.length - 1;
+    const i = n, fn = SHOTS[i][2], [oa, ob] = OWN[i];
+    const tt = Math.min(Math.max(t, oa), Math.max(oa, ob - EPS));   // never outside the line
+    fn(tt, clamp((tt - oa) / (ob - oa)));
     for (const c of EXTRAS) if (c.visible && Math.hypot(c.position.x - camera.position.x, c.position.z - camera.position.z) < 2.6 && camera.position.y < c.position.y + 7) c.visible = false;
     const dir = i % 2 ? 1 : -1, noWhip = opt.noWhip || [];
-    if (i > 0 && t - a < WHIP && !noWhip.includes(i)) { const k = 1 - (t - a) / WHIP; camera.rotateY(dir * AMT * k * k); camera.rotateZ(dir * .05 * k); }
-    if (i < SHOTS.length - 1 && b - t < WHIP && !noWhip.includes(i + 1)) { const k = 1 - (b - t) / WHIP; camera.rotateY(-dir * AMT * k * k); }
+    if (i > 0 && tt - oa < WHIP && !noWhip.includes(i)) { const k = 1 - (tt - oa) / WHIP; camera.rotateY(dir * AMT * k * k); camera.rotateZ(dir * .05 * k); }
+    if (i < SHOTS.length - 1 && ob - tt < WHIP && !noWhip.includes(i + 1)) { const k = 1 - (ob - tt) / WHIP; camera.rotateY(-dir * AMT * k * k); }
     sky.position.copy(camera.position); FOLLOW.forEach(o => o.position.set(camera.position.x, 0, camera.position.z));
     camera.updateProjectionMatrix(); composer.render();
-    cx.clearRect(0, 0, W, H); cx.drawImage(renderer.domElement, 0, 0); OVER.forEach(f => f(cx, t)); caption(t);
+    cx.clearRect(0, 0, W, H); cx.drawImage(renderer.domElement, 0, 0, W, H); OVER.forEach(f => f(cx, t)); caption(t);
   };
   Promise.all([document.fonts.load('800 84px Pop'), document.fonts.load('400 104px Ar')]).then(() => { window.seek(0); window.READY = true; });
 }
