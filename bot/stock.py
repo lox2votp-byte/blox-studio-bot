@@ -137,26 +137,80 @@ def needs_one():
     return count() < int(config.STOCK_TARGET) and can_spend()
 
 
+ACTIVE = ("queued", "running", "remote", "awaiting")
+
+
+def active_jobs():
+    """The stock jobs that hold a slot right now, with their status and age."""
+    init()
+    out = []
+    with store._db() as conn:
+        rows = conn.execute(
+            "SELECT id, status, started, created FROM jobs WHERE status IN "
+            "('queued','running','remote','awaiting') ORDER BY id").fetchall()
+    for row in rows:
+        if not store.get_setting("stock_job_%d" % int(row["id"])):
+            continue
+        since = row["started"] or row["created"] or 0
+        out.append({"id": int(row["id"]), "status": row["status"],
+                    "minutes": round((time.time() - float(since)) / 60.0, 1) if since else None})
+    return out
+
+
+def age_out():
+    """A stock job that sat on a runner far longer than a film can take frees its slot.
+
+    The bot queue's own reaper uses the same ceiling; a stock film that never came back
+    would otherwise hold the only slot forever, and the replenisher would look broken.
+    """
+    limit = max(10, int(config.RENDER_TIMEOUT_MIN)) * 60
+    aged = []
+    for job in active_jobs():
+        if job["minutes"] is None or job["minutes"] * 60 <= limit:
+            continue
+        log.warning("stock: job %s has been %s for %s minutes, older than %s, giving up on it",
+                    job["id"], job["status"], job["minutes"], config.RENDER_TIMEOUT_MIN)
+        try:
+            store.finish(job["id"], error="انتهت مهلة فيلم المخزون")
+        except Exception:
+            log.warning("stock: could not close job %s", job["id"], exc_info=True)
+        aged.append(job["id"])
+    return aged
+
+
 def replenish():
     """Queue one stock film when the stock is low and the budget allows. One at a time."""
     init()
     if not config.STOCK_ON:
+        log.debug("stock: off (STOCK_ON=0)")
         return 0
     from . import remote as _remote
 
     if not _remote.enabled():
         # a stock film needs the runner; without it the job would sit at a gate
+        log.info("stock: not refilling, RENDER_MODE is not remote")
         return 0
-    if count() + in_progress() >= int(config.STOCK_TARGET):
+    aged = age_out()
+    if aged:
+        log.info("stock: closed %s and looking again", ", ".join(str(i) for i in aged))
+    busy = active_jobs()
+    in_stock = count()
+    target = int(config.STOCK_TARGET)
+    if busy:
+        job = busy[0]
+        log.info("stock: job %s is filling the stock (status %s, %s minutes in), not "
+                 "refilling", job["id"], job["status"], job["minutes"])
+        return 0
+    if in_stock >= target:
+        log.debug("stock: %s of %s films in stock, nothing to do", in_stock, target)
         return 0
     if not can_spend():
         log.info("stock: at %s of %s runner minutes this month, not refilling",
                  minutes_this_month(), config.STOCK_BUDGET_MIN)
         return 0
-    if in_progress():
-        return 0
     idea, seconds = _next_film()
     if not idea:
+        log.info("stock: no idea available to fill the stock with")
         return 0
     chat = int(config.STOCK_CHAT_ID or 0)
     if not chat:
@@ -177,16 +231,7 @@ def replenish():
 
 def in_progress():
     """Stock films queued or rendering right now."""
-    init()
-    with store._db() as conn:
-        rows = conn.execute(
-            "SELECT id FROM jobs WHERE status IN ('queued','running','remote','awaiting') "
-            "ORDER BY id").fetchall()
-    total = 0
-    for row in rows:
-        if store.get_setting("stock_job_%d" % int(row["id"])):
-            total += 1
-    return total
+    return len(active_jobs())
 
 
 def is_stock_job(job_id):
