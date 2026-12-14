@@ -1,0 +1,27 @@
+{
+ "phase": "done",
+ "video": "/tmp/render-x7u9f2y3/job-0026-almanara/job-0026-almanara.mp4",
+ "video_file_id": "BAACAgQAAxkDAAIBn2sfxfyPla4xb75N8zz5yLXqm5R_AAIxIQAC3VQAAVG58-GKKdmQXz0E",
+ "sheet": "/tmp/render-x7u9f2y3/job-0026-almanara/check/final.jpg",
+ "meta": {
+  "title": "المنارة — في الميناء منارة لم تنطفئ قط",
+  "description": "حارسها لم يُرَ يوماً. صعد بطلنا ليشكره، فوجد من ينتظر أن يُشعلها من جديد. فيلم قصير 18 ثانية داخل ميناء ليلي، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": "#المنارة #قصص_قصيرة #رعب_ليلي #3D #shorts",
+  "measured": {
+   "seconds": 18.5,
+   "width": 1080,
+   "height": 1920,
+   "mb": 3.31,
+   "frames": 1110,
+   "min_luma": 35.32,
+   "below": 0,
+   "black_gaps": [],
+   "ok": true
+  },
+  "fps": 60,
+  "beats": 5,
+  "engine": "Orus",
+  "voice": "ar-AE-FatimaNeural"
+ },
+ "at": 1797244413.1471984
+}
