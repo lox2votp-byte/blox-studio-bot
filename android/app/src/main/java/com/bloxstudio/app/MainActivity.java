@@ -377,7 +377,7 @@ public class MainActivity extends AppCompatActivity {
         if (launch(i)) {
             return true;
         }
-        toast(getString(R.string.download_failed));
+        toast(getString(R.string.cannot_open));
         return true;
     }
 

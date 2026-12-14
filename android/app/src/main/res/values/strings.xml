@@ -8,5 +8,6 @@
     <string name="downloading">جاري تنزيل الفيلم…</string>
     <string name="download_saved">تم حفظ الفيلم في مجلد التنزيلات</string>
     <string name="download_failed">تعذّر تنزيل الفيلم</string>
+    <string name="cannot_open">تعذّر فتح الرابط</string>
     <string name="no_video_app">لا يوجد تطبيق لتشغيل الفيديو</string>
 </resources>

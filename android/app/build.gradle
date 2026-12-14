@@ -33,6 +33,9 @@ android {
 }
 
 dependencies {
+    // androidx pulls kotlin-stdlib 1.8.x while one transitive module still asks for the
+    // old split kotlin-stdlib-jdk7/jdk8 1.6.x; the BOM lines them up so no class is duplicated
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.core:core-splashscreen:1.0.1'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
