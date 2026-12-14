@@ -54,6 +54,22 @@ ALLOWED = _ids("ALLOWED_USER_IDS")
 OWNER_ID = _s("OWNER_ID", "8944367370")
 # one or more owner accounts, comma separated
 OWNER_IDS = {p.strip() for p in str(OWNER_ID).replace(";", ",").split(",") if p.strip()}
+
+
+def _first_owner_id():
+    """OWNER_ID may be a list; a chat id must be one number."""
+    for part in str(OWNER_ID).replace(";", ",").split(","):
+        part = part.strip()
+        if part:
+            try:
+                return int(part)
+            except ValueError:
+                continue
+    return 0
+
+
+# where a stock film is delivered and who it is booked to
+STOCK_CHAT_ID = _i("STOCK_CHAT_ID", _first_owner_id())
 OWNER_CONTACT = _s("OWNER_CONTACT", "")
 # the points economy: every number lives here, none in the code
 POINTS_DAILY_GRANT = _i("POINTS_DAILY_GRANT", 3)

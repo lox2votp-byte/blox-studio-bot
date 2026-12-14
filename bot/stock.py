@@ -142,6 +142,11 @@ def replenish():
     init()
     if not config.STOCK_ON:
         return 0
+    from . import remote as _remote
+
+    if not _remote.enabled():
+        # a stock film needs the runner; without it the job would sit at a gate
+        return 0
     if count() + in_progress() >= int(config.STOCK_TARGET):
         return 0
     if not can_spend():
@@ -153,8 +158,11 @@ def replenish():
     idea, seconds = _next_film()
     if not idea:
         return 0
-    job_id = store.enqueue(config.OWNER_ID or 0, config.OWNER_ID or 0, idea, seconds,
-                           voice=config.STOCK_VOICE or None)
+    chat = int(config.STOCK_CHAT_ID or 0)
+    if not chat:
+        log.warning("stock: no STOCK_CHAT_ID and no usable OWNER_ID, not refilling")
+        return 0
+    job_id = store.enqueue(chat, chat, idea, seconds, voice=config.STOCK_VOICE or None)
     store.set_setting("stock_job_%d" % job_id, "1")
     log.info("stock: queued job %s (%s, %ss) to refill", job_id, idea, seconds)
     return job_id

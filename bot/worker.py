@@ -164,6 +164,13 @@ class Worker:
             state["stage"], state["percent"], state["eta"] = text, percent, eta
 
         try:
+            is_stock = False
+            try:
+                from . import stock as _stock
+
+                is_stock = _stock.is_stock_job(job["id"])
+            except Exception:
+                log.debug("stock check failed for job %s", job["id"], exc_info=True)
             if job.get("phase") == "render" and remote.enabled():
                 # the runner draws the frames; nothing is rendered here
                 stop.set()
@@ -179,7 +186,12 @@ class Worker:
                 if remote.enabled():
                     stop.set()
                     await tick
-                    await self._send_remote(job, "stills", prep)
+                    if is_stock:
+                        # nobody approves a stock film: one run, film mode, no gate
+                        log.info("stock: job %s goes straight to the film", job["id"])
+                        await self._send_remote(job, "film")
+                    else:
+                        await self._send_remote(job, "stills", prep)
                     self.current = None
                     return
                 stop.set()
