@@ -592,7 +592,21 @@ def _minutes(seconds):
     return "%d دقيقة" % minutes if minutes < 60 else "%d ساعة و%d دقيقة" % divmod(minutes, 60)
 
 
-async def amain(argv=None):
+def _flag(value):
+    """A boolean flag that may arrive bare, or with true/false after it from the workflow."""
+    if value is None:
+        return True
+    return str(value).strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def build_parser():
+    """Every flag the workflow and the app's dispatch may pass.
+
+    The workflow in .github/workflows/render.yml is generated from the bot's payload and
+    passes --queue, --idea and --seconds on every run. Declaring them here is what keeps a
+    workflow that passes them and one that does not from both working: argparse exits 2 on
+    an undeclared flag, which killed every film run at line one.
+    """
     ap = argparse.ArgumentParser(description="render one film on a runner")
     ap.add_argument("--mode", choices=("stills", "film"), required=True)
     ap.add_argument("--file-id", default="",
@@ -618,10 +632,23 @@ async def amain(argv=None):
     ap.add_argument("--no-state", action="store_true")
     ap.add_argument("--site", action="store_true",
                     help="a film started on the site: deliver by PUT, never to a chat")
-    ap.add_argument("--preview", action="store_true",
+    # the workflow passes --preview "${{ inputs.preview }}", so this flag takes a value as
+    # well as standing alone: store_true would swallow "false" as a stray argument and
+    # argparse would exit 2 before anything ran
+    ap.add_argument("--preview", nargs="?", const=True, default=False, type=_flag,
                     help="stills only: send the frames, no approval keyboard, no state")
     ap.add_argument("--shots", type=int, default=0,
                     help="preview: how many shots to show, taken from shots.json")
+    ap.add_argument("--queue", default="bot",
+                    help="whose job this is (bot or web): it names the state file <queue>-<id>.json")
+    ap.add_argument("--idea", default="", help="the idea slug, when no job.json carries one")
+    ap.add_argument("--seconds", type=int, default=0,
+                    help="the film's length, when no job.json carries one")
+    return ap
+
+
+async def amain(argv=None):
+    ap = build_parser()
     args = ap.parse_args(argv)
 
     from telegram import Bot
