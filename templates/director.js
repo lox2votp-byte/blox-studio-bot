@@ -177,6 +177,23 @@ function applyMove(name, pos, tgt, u, t) {
   return clampToWalls(pos, tgt);
 }
 
+// ---- framing instrument: the figure's box in frame space, 0..1, origin top left ----
+// scripts/measure_framing.mjs seeks a shot and reads this, so "the figure fills the
+// frame" becomes a number per shot instead of a judgement made from a contact sheet.
+window.BBOX = () => {
+  camera.updateMatrixWorld();
+  const box = new THREE.Box3(); let any = false;
+  for (const k in actors) { const a = actors[k]; if (a && a.visible) { box.expandByObject(a); any = true; } }
+  if (!any || box.isEmpty()) return null;
+  const v = new THREE.Vector3(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < 8; i++) {
+    v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+    const x = (v.x + 1) / 2, y = (1 - v.y) / 2;
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return { x0: +x0.toFixed(3), y0: +y0.toFixed(3), x1: +x1.toFixed(3), y1: +y1.toFixed(3) };
+};
+
 const monster = PLAN.monster && MON && MON[PLAN.monster.id]
   ? MON[PLAN.monster.id]({ scale: PLAN.monster.scale || 1 })
   : null;
