@@ -137,9 +137,9 @@ def packages_keyboard(private=True, deep=True):
     """
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
-    rows = [[InlineKeyboardButton("%d نقطة = %s" % (value, style.price_text(price)),
+    rows = [[InlineKeyboardButton("%s %d نقطة = %s" % (color(i), value, style.price_text(price)),
                                   url=contact_link(deep, value, price))]
-            for value, price in style.SHOP_TIERS]
+            for i, (value, price) in enumerate(style.SHOP_TIERS)]
     page = shop_url()
     if private:
         try:
@@ -181,6 +181,17 @@ async def shop_cmd(update, context: ContextTypes.DEFAULT_TYPE):
     await send_shop(update, context)
 
 
+# Telegram has no button colour, so a list of choices is coloured by a leading square, one
+# per position: the first choice blue, the second green, then yellow, orange, red and on
+# round the palette. Actions (back, cancel, shop) stay plain, so a colour always means
+# "this is one of the choices", never "this is a button".
+BUTTON_COLORS = ("🟦", "🟩", "🟨", "🟧", "🟥", "🟪", "🟫", "⬛", "⬜")
+
+
+def color(i):
+    return BUTTON_COLORS[i % len(BUTTON_COLORS)]
+
+
 def menu_keyboard(user):
     """The /start menu: no idea list, one button per row, full width.
 
@@ -203,9 +214,9 @@ def mint_keyboard():
     """The owner's three values, one button per row, full width."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-    rows = [[InlineKeyboardButton("%d نقطة = %d دولار" % (value, price),
+    rows = [[InlineKeyboardButton("%s %d نقطة = %d دولار" % (color(i), value, price),
                                   callback_data="mint:%d" % value, style="success")]
-            for value, price in style.CODE_TIERS]
+            for i, (value, price) in enumerate(style.CODE_TIERS)]
     return InlineKeyboardMarkup(rows)
 
 
@@ -215,7 +226,8 @@ def idea_keyboard(catalog, index=0, extra=None):
     rows = []
     for offset, idea in enumerate(items):
         n = start + offset + 1
-        rows.append([InlineKeyboardButton("%d · %s" % (n, idea["title"]), callback_data="i:%d" % n)])
+        rows.append([InlineKeyboardButton("%s %d · %s" % (color(n - 1), n, idea["title"]),
+                                          callback_data="i:%d" % n)])
     if total > 1:
         rows.append([InlineKeyboardButton("أفكار أخرى", callback_data="p:%d" % (index + 1),
                                           style="success")])
@@ -231,8 +243,8 @@ def idea_text(n, idea):
 
 def duration_keyboard(index, idea):
     durs = [config.TEST_SECONDS] if config.TEST_MODE else idea.get("durations", [20, 30])
-    row = [InlineKeyboardButton("%d ثانية · %s" % (s, points.word(points.cost_for(s))),
-                                callback_data="d:%d:%d" % (index, s)) for s in durs]
+    row = [InlineKeyboardButton("%s %d ثانية · %s" % (color(i), s, points.word(points.cost_for(s))),
+                                callback_data="d:%d:%d" % (index, s)) for i, s in enumerate(durs)]
     return InlineKeyboardMarkup([
         row,
         [InlineKeyboardButton("استمع للأصوات", callback_data="s:0:%d" % index, style="primary")],
@@ -243,14 +255,15 @@ def duration_keyboard(index, idea):
 
 def voice_duration_keyboard(index, idea):
     durs = [config.TEST_SECONDS] if config.TEST_MODE else idea.get("durations", [20, 30])
-    row = [InlineKeyboardButton("%d ثانية · %s" % (s, points.word(points.cost_for(s))),
-                                callback_data="vs:%d:%d" % (index, s)) for s in durs]
+    row = [InlineKeyboardButton("%s %d ثانية · %s" % (color(i), s, points.word(points.cost_for(s))),
+                                callback_data="vs:%d:%d" % (index, s)) for i, s in enumerate(durs)]
     return InlineKeyboardMarkup([row, [InlineKeyboardButton("إلغاء", callback_data="vx")]])
 
 
 def voice_picker(index, seconds):
-    rows = [[InlineKeyboardButton(voice.VOICES[k]["label"], callback_data="b:%d:%d:%s" % (index, seconds, k))]
-            for k in ("calm", "clear", "female")]
+    rows = [[InlineKeyboardButton("%s %s" % (color(i), voice.VOICES[k]["label"]),
+                                  callback_data="b:%d:%d:%s" % (index, seconds, k))]
+            for i, k in enumerate(("calm", "clear", "female"))]
     rows.append([InlineKeyboardButton("استخدم صوتي", callback_data="vs:%d:%d" % (index, seconds), style="success")])
     rows.append([InlineKeyboardButton("رجوع", callback_data="i:%d" % index)])
     return InlineKeyboardMarkup(rows)

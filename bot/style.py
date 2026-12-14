@@ -20,6 +20,12 @@ RULE = "📜"
 GLOBE = "🌐"
 KEY = "🔑"
 SCENE = "🎬"
+# the first /start block: the shape he asked for, kept as constants so the caption and any
+# future message cannot drift apart
+WELCOME_HEAD = "❍ 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐁𝐋𝐎𝐗 𝐒𝐓𝐔𝐃𝐈𝐎 ❍"
+WELCOME_TAGLINE = "🎬 فكرة واحدة • مدّة تختارها • فيلم عمودي جاهز للنشر"
+WELCOME_RULE = "─" * 20
+WELCOME_PICK = "اخـتـر مـن الـزر الاسـفـل ⬇️"
 
 
 def _site_block(site):
@@ -40,11 +46,15 @@ def _invite_block(link):
 
 
 def welcome_caption(balance_text, grant_text, link, bonus_text, site="", activation=""):
-    """The first /start caption: the same block as /me, but no name and no ID line."""
-    lines = ["%s أهلاً بك في %s" % (WELCOME, NAME), ""]
-    site_lines = _site_block(site)
-    if site_lines:
-        lines += site_lines + [""]
+    """The first /start caption: his header block, then only the lines that carry a rule.
+
+    The header, the tagline and the closing pick line are the shape he asked for. Between
+    them sit the lines that are not decoration: where the account is activated, the
+    balance, what a film costs, the daily grant, and the invite link with the one line
+    that says what it is for. No owner line, and no name of another bot beyond the
+    activation handle that the activation itself needs.
+    """
+    lines = [WELCOME_HEAD, "", WELCOME_TAGLINE, ""]
     activation_lines = _activation_block(activation)
     if activation_lines:
         lines += activation_lines + [""]
@@ -52,13 +62,18 @@ def welcome_caption(balance_text, grant_text, link, bonus_text, site="", activat
         "%s محاولاتك الحالية: %s" % (BALANCE, balance_text),
         "%s لكل فيلم ثمن بالمحاولات" % FILM,
         "%s المنحة اليومية: %s كل يوم" % (GIFT, grant_text),
-        "",
-        "%s هل تريد ربح المزيد؟" % IDEA,
-        "ادعُ صديقك عبر رابطك الخاص، وعندما يشاهد أول فيلم له، ستحصل على %s مجاناً!" % bonus_text,
     ]
     invite = _invite_block(link)
     if invite:
-        lines += [""] + invite
+        lines += [
+            "",
+            "%s هل تريد ربح المزيد؟" % IDEA,
+            "ادعُ صديقك عبر رابطك الخاص، وعندما يشاهد أول فيلم له، ستحصل على %s مجاناً!" % bonus_text,
+        ] + invite
+    site_lines = _site_block(site)
+    if site_lines:
+        lines += [""] + site_lines
+    lines += ["", WELCOME_RULE, WELCOME_PICK]
     return "\n".join(lines)
 
 
@@ -397,6 +412,20 @@ def remote_wait(minutes):
 
 def remote_timeout():
     return "%s لم يصل جواب من خادم الرندر\n%s جرّب مرة أخرى" % (WARN, WAIT)
+
+
+def remote_late(minutes):
+    """The clock passed and the runner did not: say plainly that it is still drawing.
+
+    A person reads one line in his own language: nothing was lost, no attempt was
+    taken, and the film is still coming. The bot keeps listening for it, so this line
+    is never the last word on a film that is still alive.
+    """
+    return "\n".join([
+        "%s الرندر مازال يعمل على خادم GitHub" % (WAIT),
+        "%s مرّت %d دقيقة، والفيلم مازال يُرسم" % (WAIT, int(minutes)),
+        "%s نرسل الفيلم هنا عند الانتهاء، ولم تُخصم أي محاولة" % (DONE),
+    ])
 
 
 def film_failed(returned=""):
