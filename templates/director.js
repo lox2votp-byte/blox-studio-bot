@@ -53,7 +53,12 @@ const ROLES = {
   establish: { deg: 50, tight: 1.18, moves: ['push+crane', 'crane+pan'], gesture: '' },
   travel: { deg: 46, tight: 1.00, moves: ['track', 'track+pan'], gesture: '' },
   face: { deg: 36, tight: 0.88, moves: ['orbit', 'push+orbit'], gesture: 'think' },
-  detail: { deg: 42, tight: 0.95, moves: ['pan+crane', 'crane'], gesture: 'point' },
+  // detail is the tightest framing in the table, and it used to travel the least: pan and
+  // crane both work by changing the distance, and placeCamera re-solves the distance from
+  // the figure's box at the end of the shot, so on this role that travel was cancelled and
+  // the shot sat still (shot 4 of almanara: motion 1.09 against a 1.20 floor). Orbit is
+  // angular, so it survives the framing solve. Both moves keep deg 42 and tight 0.95.
+  detail: { deg: 42, tight: 0.95, moves: ['pan+orbit', 'orbit+crane'], gesture: 'point' },
   decision: { deg: 34, tight: 0.90, moves: ['push+handheld', 'orbit+handheld'], gesture: 'point' },
   turn: { deg: 44, tight: 1.08, moves: ['orbit+pull', 'pull'], gesture: 'shrug' },
   final: { deg: 52, tight: 1.14, moves: ['pull+crane', 'crane+pan'], gesture: 'wave' },
