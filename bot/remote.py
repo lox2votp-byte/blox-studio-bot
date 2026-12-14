@@ -155,10 +155,37 @@ def tarball(proj):
             p = proj / name
             if p.exists():
                 tf.add(p, arcname="%s/%s" % (proj.name, name))
+    size = out.stat().st_size
+    log.info("project tarball %s: %d bytes", out.name, size)
     return out
 
 
-async def upload(bot, job, proj):
+TELEGRAM_FETCH_LIMIT = 20 * 1024 * 1024      # a bot cannot download a file over 20 MB
+
+
+def project_link(job, queue="bot"):
+    """The project over HTTPS from the site's own route.
+
+    The runner fetches the tarball itself, so the bot API's 20 MB download ceiling no
+    longer applies. The queue is in the path because a bot job and a site job both count
+    from 1: an id alone could serve the wrong project. An empty string means the site is
+    not set up to serve it, and the caller falls back to a Telegram file_id.
+    """
+    try:
+        from .webapp import settings as _web
+
+        key = _web.RENDER_KEY
+    except Exception:
+        key = ""
+    base = str(config.SITE_URL or "").strip().rstrip("/")
+    if not base or not key:
+        log.warning("job %s: no WEB_BASE_URL/WEB_RENDER_KEY, the project goes through "
+                    "Telegram and a project over 20 MB cannot be fetched", job.get("id"))
+        return ""
+    return "%s/api/render/%s/%d/project.tar" % (base, queue, int(job["id"]))
+
+
+async def upload(bot, job, proj, path=None):
     """Send the project to the render-log chat and return the file id the runner fetches.
 
     Any non-zero id is accepted: a private chat, a group or a channel. The destination is
@@ -170,7 +197,7 @@ async def upload(bot, job, proj):
         raise RuntimeError(
             "RENDER_LOG_CHAT_ID غير مضبوط في البيئة. عيّن معرّف المحادثة التي يُرسل إليها "
             "مشروع الرندر: محادثتك مع البوت، أو مجموعة، أو قناة. أي معرّف غير صفري مقبول.")
-    path = tarball(proj)
+    path = Path(path) if path else tarball(proj)
     try:
         with open(path, "rb") as fh:
             msg = await bot.send_document(
@@ -279,10 +306,19 @@ async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
     own row, and its pump follows the run.
     """
     write_job_file(proj, job_payload(job, mode))
-    file_id = await upload(bot, job, proj)
+    # the project goes over HTTPS when the site can serve it; a Telegram upload stays as
+    # a fallback only while the tarball is small enough for a bot to download again
+    url = project_link(job, queue)
+    if url:
+        # the runner fetches the project itself; Telegram is not touched at all
+        log.info("job %s: project goes over HTTPS (%s)", job["id"], url)
+        file_id = ""
+    else:
+        file_id = await upload(bot, job, proj)
     inputs = {
         "mode": mode,
         "job_id": str(job["id"]),
+        "project_url": url,
         "file_id": file_id,
         "chat_id": str(_delivery_chat(job)),
         "note_id": str(job.get("note_id") or ""),

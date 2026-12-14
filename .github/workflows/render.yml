@@ -15,9 +15,13 @@ on:
       job_id:
         description: "job id in the bot's queue"
         required: true
+      project_url:
+        description: "HTTPS url of the project tarball, served by the app"
+        required: false
+        default: ""
       file_id:
-        description: "Telegram file_id of the project tarball"
-        required: true
+        description: "Telegram file_id of the project tarball (fallback)"
+        required: false
       chat_id:
         description: "chat to send the result to"
         required: true
@@ -106,6 +110,8 @@ jobs:
           KIT_DIR: ${{ github.workspace }}/kit/maven-3d-v2
           WORK_DIR: ${{ github.workspace }}/projects
           RENDER_FPS: ${{ inputs.fps }}
+          # the render key stays a repo secret: the runner sends it, the log masks it
+          PROJECT_KEY: ${{ secrets.RENDER_KEY }}
         run: |
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
@@ -116,6 +122,8 @@ jobs:
             --seconds "${{ inputs.seconds }}" \
             --preview "${{ inputs.preview }}" \
             --shots "${{ inputs.shots }}" \
+            --project-url "${{ inputs.project_url }}" \
+            --project-key "$PROJECT_KEY" \
             --file-id "${{ inputs.file_id }}" \
             --chat-id "${{ inputs.chat_id }}" \
             --note-id "${{ inputs.note_id }}" \

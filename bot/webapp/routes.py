@@ -338,17 +338,28 @@ class Handler(BaseHTTPRequestHandler):
             job = render.claim(self.headers.get("X-Worker") or self.address_string())
             return self._json({"ok": True, "job": job})
 
-        match = re.match(r"^/api/render/(\d+)/project\.tar$", path)
+        # the queue is part of the path: a bot job and a site job both count from 1, so
+        # an id alone could serve one job's project into another job's film
+        match = re.match(r"^/api/render/(bot|web)/(\d+)/project\.tar$", path)
         if match:
-            if not self._worker_ok():
-                return
-            job = db.job(int(match.group(1)))
+            queue, job_id = match.group(1), int(match.group(2))
+            if not settings.RENDER_KEY:
+                return self._json({"ok": False, "error":
+                                   "the render API is closed: set WEB_RENDER_KEY"}, 503)
+            got = self.headers.get("X-Render-Key") or ""
+            if not hmac.compare_digest(got, settings.RENDER_KEY):
+                # 401, not 403: the runner reads this as "key missing or wrong"
+                return self._json({"ok": False, "error": "bad render key"}, 401)
+            job = db.job(job_id)
             if not job:
-                return self._json({"ok": False, "error": "لا يوجد فيلم بهذا الرقم."}, 404)
+                return self._json({"ok": False, "error":
+                                   "no project is stored under that id"}, 404)
             try:
                 blob = render.tar_bytes(job)
             except Exception as exc:
+                log.warning("project for %s job %s could not be packed: %s", queue, job_id, exc)
                 return self._json({"ok": False, "error": str(exc)}, 409)
+            log.info("project for %s job %s served: %d bytes", queue, job_id, len(blob))
             return self._send(200, blob, "application/gzip", {
                 "Content-Disposition": "attachment; filename=job-%s.tar.gz" % job["id"]})
 

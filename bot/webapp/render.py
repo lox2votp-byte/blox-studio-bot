@@ -22,7 +22,9 @@ from . import db, settings, tg
 log = logging.getLogger(__name__)
 
 FILM_DIR = config.WORK_DIR / "web"
-TAR_MEMBERS = ("job.json", "config.json", "shots.json", "script.txt", "cues.json", "web", "vo")
+# the same members remote.tarball() packs: a missing vo renders the film silent
+TAR_MEMBERS = ("job.json", "config.json", "timing.json", "shots.json", "script.txt",
+               "cues.json", "vo", "web", "sfx")
 
 
 def preview_enabled():
@@ -425,8 +427,16 @@ def start_pump():
 # ---------------------------------------------------------------- worker side
 
 def project_dir(job):
-    if job.get("out_dir"):
+    """The project folder: recorded when the job ran, else found by its id.
+
+    The folder is WORK_DIR/job-<4 digits>-<slug>, so it is globbed, never built from the
+    id and the idea (the slug can differ from the stored one).
+    """
+    if job.get("out_dir") and Path(job["out_dir"]).is_dir():
         return Path(job["out_dir"])
+    found = sorted(config.WORK_DIR.glob("job-%04d-*" % int(job["id"])))
+    if found:
+        return found[0]
     return config.WORK_DIR / ("job-%04d-%s" % (job["id"], job["idea"]))
 
 
@@ -441,9 +451,12 @@ def tar_bytes(job):
             path = root / name
             if not path.exists():
                 continue
-            tar.add(str(path), arcname=name)
-    buf.seek(0)
-    return buf.getvalue()
+            # wrapped in the project's own folder, exactly as remote.tarball() packs it,
+            # so the runner unpacks one project root and not whichever folder came first
+            tar.add(str(path), arcname="%s/%s" % (root.name, name))
+    blob = buf.getvalue()
+    log.info("web: project tarball for job %s: %s, %d bytes", job["id"], root.name, len(blob))
+    return blob
 
 
 def claim(worker=""):
@@ -465,7 +478,7 @@ def claim(worker=""):
             "idea": job["idea"],
             "seconds": job["seconds"],
             "created": job["created"],
-            "project": "/api/render/%d/project.tar" % job["id"],
+            "project": "/api/render/web/%d/project.tar" % job["id"],
             "fps": config.RENDER_FPS,
             "profile": config.RENDER_PROFILE,
         }

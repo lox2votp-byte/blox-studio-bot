@@ -16,6 +16,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import sys
 import tarfile
 import tempfile
@@ -41,9 +42,103 @@ async def download(bot, file_id, dest):
     return dest
 
 
+# --------------------------------------------------------------- the project itself
+
+PROJECT_KEY_HEADER = "X-Render-Key"
+GZIP_MAGIC = b"\x1f\x8b"
+
+
+class ProjectError(RuntimeError):
+    """The project did not arrive. Raised off the event loop, turned into one line."""
+
+
+def _printable(data, limit=300):
+    """A short printable head of a response, so a failure line says what came back."""
+    text = data[:limit].decode("utf-8", "replace")
+    return "".join(c if 32 <= ord(c) < 127 else " " for c in text).strip()
+
+
+def fetch_project(url, dest, key="", header=PROJECT_KEY_HEADER, max_mb=300, timeout=180):
+    """Download the project tarball from the app over HTTPS.
+
+    The app packs the same bytes the bot used to upload, so a film whose project is over
+    the Bot API's 20 MB download ceiling is no longer stuck: the runner reads it here.
+    """
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, method="GET")
+    if key:
+        req.add_header(header, key)
+    req.add_header("Accept", "application/gzip, application/x-gzip, application/octet-stream, */*")
+    limit = max(1, int(max_mb)) * 1024 * 1024
+    written = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
+            with open(dest, "wb") as fh:
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > limit:
+                        raise ProjectError("project download stopped: over %d MB" % int(max_mb))
+                    fh.write(chunk)
+    except urllib.error.HTTPError as exc:
+        try:
+            head = _printable(exc.read(400))
+        except Exception:
+            head = ""
+        why = {401: "the render key is missing or wrong",
+               403: "the render key was refused",
+               404: "no project is stored under that id",
+               500: "the app failed while packing the project"}.get(
+                   exc.code, "the app refused the download")
+        raise ProjectError("project download failed: HTTP %s, %s%s" % (
+            exc.code, why, (" [%s]" % head) if head else ""))
+    except urllib.error.URLError as exc:
+        raise ProjectError("project download failed: cannot reach %s (%s)" % (url, exc.reason))
+    log.info("project downloaded: %d bytes, HTTP %s, Content-Type %s",
+             written, status, ctype or "?")
+    return dest
+
+
+def verify_tarball(archive):
+    """A real gzip tarball, or stop here: an error page is never unpacked as a project."""
+    archive = Path(archive)
+    size = archive.stat().st_size if archive.exists() else 0
+    if not size:
+        raise SystemExit("the project download is empty: nothing to unpack")
+    with open(archive, "rb") as fh:
+        magic = fh.read(2)
+    if magic != GZIP_MAGIC:
+        head = ""
+        try:
+            head = _printable(archive.read_bytes()[:400])
+        except Exception:
+            pass
+        raise SystemExit("the project is not a gzip tarball (%d bytes, starts %r)%s" % (
+            size, magic, (": " + head) if head else ""))
+    try:
+        with tarfile.open(archive, "r:gz") as tf:
+            members = tf.getmembers()
+    except Exception as exc:  # TarError, EOFError on a cut download, zlib errors, ...
+        raise SystemExit("the project tarball is damaged (%d bytes): %s: %s"
+                         % (size, type(exc).__name__, exc))
+    if not members:
+        raise SystemExit("the project tarball is empty (%d bytes)" % size)
+    log.info("project tarball ok: %d members, %d bytes", len(members), size)
+    return archive
+
+
 def unpack(archive, workdir):
+    verify_tarball(archive)
     with tarfile.open(archive, "r:gz") as tf:
-        tf.extractall(workdir)
+        try:
+            tf.extractall(workdir, filter="data")
+        except TypeError:  # python < 3.11.4 has no extraction filters
+            tf.extractall(workdir)
     roots = [p for p in Path(workdir).iterdir() if p.is_dir()]
     if not roots:
         raise RuntimeError("المشروع غير موجود في الملف")
@@ -225,8 +320,8 @@ async def do_stills(bot, job, proj, args):
             chat_id=args.chat_id,
             text=style.stills_gate(_minutes(estimate), frames),
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("كمّل الفيديو", callback_data="go:%s" % job["id"], style="success"),
-                InlineKeyboardButton("غيّر الفكرة", callback_data="no:%s" % job["id"], style="danger"),
+                InlineKeyboardButton("ابدأ الرندر", callback_data="go:%s" % job["id"], style="success"),
+                InlineKeyboardButton("رجوع للتعديل", callback_data="no:%s" % job["id"], style="danger"),
             ]]),
         )
     state = {"phase": "awaiting", "note_id": gate.message_id if gate else None,
@@ -356,13 +451,22 @@ async def amain(argv=None):
     ap = argparse.ArgumentParser(description="render one film on a runner")
     ap.add_argument("--mode", choices=("stills", "film"), required=True)
     ap.add_argument("--file-id", default="", help="Telegram file_id of the project tarball")
+    ap.add_argument("--project-url", default="",
+                    help="HTTPS url of the project tarball, preferred over --file-id")
+    ap.add_argument("--project-key", default="",
+                    help="value of the X-Render-Key header (or set PROJECT_KEY in the environment)")
+    ap.add_argument("--project-key-header", default=PROJECT_KEY_HEADER,
+                    help="the header the app reads the key from")
+    ap.add_argument("--project-max-mb", type=int, default=300,
+                    help="refuse a project download bigger than this")
     ap.add_argument("--project", default="", help="an already unpacked project directory")
     ap.add_argument("--job-file", default="", help="job.json inside the unpacked project")
     ap.add_argument("--job-id", type=int, default=0, help="the job id, when no file is found")
     ap.add_argument("--queue", default="bot", help="whose job this is: bot or web")
     ap.add_argument("--idea", default="", help="the idea slug, when no file is found")
     ap.add_argument("--seconds", type=int, default=0, help="the duration, when no file is found")
-    ap.add_argument("--chat-id", type=int, required=True)
+    ap.add_argument("--chat-id", type=int, default=0,
+                    help="chat to send to, when job.json does not carry one")
     ap.add_argument("--note-id", type=int, default=0)
     ap.add_argument("--times", default="")
     ap.add_argument("--fps", type=int, default=0)
@@ -382,14 +486,38 @@ async def amain(argv=None):
     try:
         proj = Path(args.project) if args.project else None
         if proj is None:
-            if not args.file_id:
-                raise SystemExit("either --file-id or --project is required")
-            archive = await download(bot, args.file_id, work / "project.tar.gz")
+            archive = work / "project.tar.gz"
+            if args.project_url:
+                key = args.project_key or os.environ.get("PROJECT_KEY", "")
+                if not key:
+                    log.warning("no --project-key and no PROJECT_KEY: asking for the URL bare")
+                try:
+                    archive = await asyncio.to_thread(
+                        fetch_project, args.project_url, archive, key,
+                        args.project_key_header, args.project_max_mb)
+                except ProjectError as exc:
+                    raise SystemExit(str(exc))
+            elif args.file_id:
+                try:
+                    archive = await download(bot, args.file_id, archive)
+                except Exception as exc:
+                    if "too big" in str(exc).lower():
+                        raise SystemExit(
+                            "the Bot API will not let a bot download a file over 20 MB: "
+                            "pass --project-url (and --project-key) instead of --file-id")
+                    raise
+            else:
+                raise SystemExit("no project: pass --project-url (and --project-key), "
+                                 "or --file-id, or --project for an unpacked directory")
             proj = unpack(archive, work)
         job = read_job(proj, work, args.job_file, args.job_id,
                        args.chat_id, args.times, args.fps,
                        args.mode, args.queue, args.idea, args.seconds)
-        job.setdefault("chat_id", args.chat_id)
+        chat_id = int(job.get("chat_id") or args.chat_id or 0)
+        if not chat_id and not args.no_send:
+            raise SystemExit("no chat to deliver to: pass --chat-id or put chat_id in job.json")
+        job["chat_id"] = chat_id
+        args.chat_id = chat_id
         if args.mode == "stills":
             await do_stills(bot, job, proj, args)
         else:
