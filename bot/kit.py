@@ -1,4 +1,5 @@
 """Everything that talks to the maven-3d-v2 kit."""
+import json
 import logging
 import os
 import re
@@ -315,14 +316,56 @@ def rate_ms(log):
     return float(hits[-1]) if hits else None
 
 
+def stills_times(proj, times, limit=5):
+    """Which moments to draw when nobody said which ones.
+
+    The site's preview asks for five stills with no times at all. Handing that straight to
+    build.py used to reach `sys.argv[3]` with nothing there and raise IndexError before a
+    frame was drawn, which is how three site films died. The order is: the times we were
+    given; else the middle of every shot in shots.json; else five spread evenly over the
+    film; else stop with one line that says what is missing.
+    """
+    proj = Path(proj)
+    given = [round(float(t), 2) for t in (times or []) if str(t).strip()]
+    if given:
+        return given[:limit]
+    try:
+        shots = json.loads((proj / "shots.json").read_text(encoding="utf-8")).get("shots") or []
+    except (OSError, ValueError):
+        shots = []
+    middle = [round((float(a) + float(b)) / 2, 2) for a, b in shots if float(b) > float(a)]
+    if middle:
+        if len(middle) <= limit:
+            return middle
+        step = (len(middle) - 1) / (limit - 1)
+        return [middle[int(round(i * step))] for i in range(limit)]
+    end = 0.0
+    for name in ("render.json", "web/timing.json"):
+        try:
+            data = json.loads((proj / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        end = float(data.get("end") or data.get("total") or data.get("dur") or 0)
+        if end > 0:
+            break
+    if end <= 0:
+        raise RuntimeError("this project has no shots.json and no length: there is nothing to draw a still from")
+    return [round(end * (i + 1) / (limit + 1), 2) for i in range(limit)]
+
+
 def stills(proj, times, timeout=1800):
-    return build(proj, "stills", times=",".join("%.2f" % t for t in times), timeout=timeout)
+    picked = stills_times(proj, times)
+    log.info("stills at %s", ", ".join("%.2f" % t for t in picked))
+    return build(proj, "stills", times=",".join("%.2f" % t for t in picked), timeout=timeout)
 
 
 def build(proj, step, fps=None, on_line=None, timeout=None, times=None):
     cmd = [sys.executable, str(config.KIT_DIR / "scripts" / "build.py"), str(proj), step]
     if times:
         cmd.append(times)
+    elif step == "stills":
+        # build.py reads this argument as sys.argv[3]: a stills run must always carry one
+        cmd.append(",".join("%.2f" % t for t in stills_times(proj, [])))
     if fps:
         cmd.append(str(int(fps)))
     # build.py reads PAGE from the config it writes; the profile env carries the rest

@@ -113,5 +113,61 @@ class CueResolution(unittest.TestCase):
                          {"cues": 0, "kept": 0, "resolved": 0, "dropped": 0})
 
 
+class StillsTimes(unittest.TestCase):
+    """A stills run must never reach build.py without a times argument."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.proj = Path(self.tmp.name) / "job-0003-x"
+        self.proj.mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_given_times_are_used_as_they_are(self):
+        self.assertEqual(kit.stills_times(self.proj, [1.0, 5.25]), [1.0, 5.25])
+
+    def test_no_times_takes_the_middle_of_every_shot(self):
+        (self.proj / "shots.json").write_text(
+            json.dumps({"end": 10.0, "shots": [[0.0, 2.0], [2.0, 6.0], [6.0, 10.0]]}))
+        self.assertEqual(kit.stills_times(self.proj, []), [1.0, 4.0, 8.0])
+
+    def test_more_shots_than_stills_are_spread_across_them(self):
+        shots = [[i, i + 1] for i in range(11)]
+        (self.proj / "shots.json").write_text(json.dumps({"end": 11.0, "shots": shots}))
+        picked = kit.stills_times(self.proj, [])
+        self.assertEqual(len(picked), 5)
+        self.assertEqual(picked[0], 0.5)
+        self.assertEqual(picked[-1], 10.5)
+
+    def test_no_shots_file_spreads_five_over_the_film(self):
+        (self.proj / "render.json").write_text(json.dumps({"fps": 20, "end": 12.0}))
+        self.assertEqual(kit.stills_times(self.proj, []), [2.0, 4.0, 6.0, 8.0, 10.0])
+
+    def test_an_empty_project_says_what_is_missing(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            kit.stills_times(self.proj, [])
+        self.assertIn("nothing to draw", str(ctx.exception))
+
+    def test_a_stills_build_always_carries_a_times_argument(self):
+        """build.py reads this as sys.argv[3]: an empty one is the IndexError that killed
+        three site films, so the argument is present even when nobody gave times."""
+        (self.proj / "shots.json").write_text(json.dumps({"end": 10.0, "shots": [[0.0, 10.0]]}))
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen["cmd"] = [str(c) for c in cmd]
+            return "done"
+
+        real = kit._run
+        kit._run = fake_run
+        try:
+            kit.stills(self.proj, [])
+        finally:
+            kit._run = real
+        self.assertEqual(len(seen["cmd"]), 5, seen["cmd"])
+        self.assertTrue(seen["cmd"][4].strip(), "the times argument must not be empty")
+
+
 if __name__ == "__main__":
     unittest.main()

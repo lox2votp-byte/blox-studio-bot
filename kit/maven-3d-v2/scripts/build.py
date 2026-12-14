@@ -28,8 +28,34 @@ def shotlist():
     m = re.search(r'shots (\[.*\])', out); return json.loads(m.group(1)) if m else []
 
 if step == 'stills':
+    # the caller may hand this step no times at all (the site's preview does): fall back to
+    # the middle of every shot, then to five spread over the film, instead of IndexError
+    if len(sys.argv) > 3 and str(sys.argv[3]).strip():
+        times_arg = sys.argv[3]
+    else:
+        try:
+            S = json.loads((proj / 'shots.json').read_text()).get('shots') or []
+        except Exception:
+            S = []
+        if S:
+            mids = [round((a + b) / 2, 2) for a, b in S]
+            if len(mids) > 5:
+                gap = (len(mids) - 1) / 4
+                mids = [mids[int(round(i * gap))] for i in range(5)]
+            times_arg = ','.join('%.2f' % t for t in mids)
+        else:
+            end = 0.0
+            if (proj / 'render.json').exists():
+                try:
+                    end = float(json.loads((proj / 'render.json').read_text()).get('end') or 0)
+                except Exception:
+                    end = 0.0
+            if end <= 0:
+                sys.exit('stills: no times, no shots.json and no render.json: nothing to draw')
+            times_arg = ','.join('%.2f' % (end * (i + 1) / 6) for i in range(5))
+        print('stills: no times given, using', times_arg, flush=True)
     shutil.rmtree(proj / 'check' / 'stills', ignore_errors=True)
-    node_render('stills', sys.argv[3], proj / 'check' / 'stills')
+    node_render('stills', times_arg, proj / 'check' / 'stills')
     sh([PY, str(HERE / 'sheet.py'), str(proj / 'check' / 'stills'), str(proj / 'check' / 'sheet.jpg'), '6', '300'])
 elif step == 'shots':
     S = shotlist(); ts = ','.join(f'{(a + b) / 2:.2f}' for a, b in S)
