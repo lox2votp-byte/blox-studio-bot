@@ -18,6 +18,10 @@ log = logging.getLogger(__name__)
 URL = "https://openrouter.ai/api/v1/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent")
+# Cloudflare sits in front of both of these APIs and answers error 1010 to a request that
+# sends no User-Agent, which is exactly what urllib sends by default. The key was never
+# the problem: the request looked like a bot before it ever reached the provider.
+UA = "BLOXSTUDIO/1.0 (+https://blox-studio-bot.fadehost.app)"
 
 
 class RateLimited(RuntimeError):
@@ -154,6 +158,10 @@ def _groq_chat(messages, max_tokens=900, temperature=0.8):
     is not a failure: the same request goes again without it and the caller still parses
     the JSON out of the text.
     """
+    # gpt-oss spends its budget thinking before it writes: 20 tokens bought an empty
+    # answer, so the floor is generous and the caller's own budget wins above it
+    max_tokens = max(int(max_tokens), 1200)
+
     def send(json_format):
         body = {"model": config.GROQ_MODEL, "messages": messages,
                 "max_tokens": int(max_tokens), "temperature": float(temperature)}
@@ -162,7 +170,9 @@ def _groq_chat(messages, max_tokens=900, temperature=0.8):
         req = urllib.request.Request(
             GROQ_URL, data=json.dumps(body).encode("utf-8"),
             headers={"Authorization": "Bearer %s" % config.GROQ_KEY,
-                     "Content-Type": "application/json"},
+                     "Content-Type": "application/json",
+                     "Accept": "application/json",
+                     "User-Agent": UA},
         )
         with urllib.request.urlopen(req, timeout=8) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -214,6 +224,8 @@ def _openrouter_chat(messages, max_tokens=900, temperature=0.8):
             "Content-Type": "application/json",
             "HTTP-Referer": "https://github.com/telegram-3d-bot",
             "X-Title": "telegram-3d-bot",
+            "Accept": "application/json",
+            "User-Agent": UA,
         },
     )
     with urllib.request.urlopen(req, timeout=8) as resp:
