@@ -1,0 +1,84 @@
+{
+ "phase": "done",
+ "video": "/tmp/render-yqixysgy/job-0040-almanara/job-0040-almanara.mp4",
+ "sheet": "/tmp/render-yqixysgy/job-0040-almanara/check/final.jpg",
+ "meta": {
+  "title": "المنارة — في الميناء منارة لم تنطفئ قط",
+  "description": "حارسها لم يُرَ يوماً. صعد بطلنا ليشكره، فوجد من ينتظر أن يُشعلها من جديد. فيلم قصير 19 ثانية داخل ميناء ليلي، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": "#المنارة #قصص_قصيرة #رعب_ليلي #3D #shorts",
+  "measured": {
+   "seconds": 18.67,
+   "width": 1080,
+   "height": 1920,
+   "mb": 8.54,
+   "frames": 1120,
+   "min_luma": 58.81,
+   "below": 0,
+   "black_gaps": [],
+   "motion_fps": 20,
+   "film_fps": 60,
+   "motion_frames": 372,
+   "motion": 1.72,
+   "motion_min": 0.04,
+   "motion_norm": 1.84,
+   "motion_norm_min": 0.05,
+   "luma": 69.9,
+   "shots": [
+    {
+     "shot": 1,
+     "start": 0.12,
+     "end": 3.41,
+     "motion": 1.5,
+     "motion_min": 0.4,
+     "motion_norm": 1.58,
+     "luma": 63.7
+    },
+    {
+     "shot": 2,
+     "start": 3.71,
+     "end": 6.37,
+     "motion": 2.29,
+     "motion_min": 1.13,
+     "motion_norm": 2.45,
+     "luma": 65.3
+    },
+    {
+     "shot": 3,
+     "start": 6.67,
+     "end": 9.89,
+     "motion": 1.91,
+     "motion_min": 0.27,
+     "motion_norm": 2.07,
+     "luma": 84.4
+    },
+    {
+     "shot": 4,
+     "start": 10.19,
+     "end": 13.43,
+     "motion": 1.25,
+     "motion_min": 0.09,
+     "motion_norm": 1.32,
+     "luma": 70.2
+    },
+    {
+     "shot": 5,
+     "start": 13.73,
+     "end": 17.71,
+     "motion": 2.14,
+     "motion_min": 0.65,
+     "motion_norm": 2.26,
+     "luma": 67.3
+    }
+   ],
+   "still_shots": [],
+   "ok_luma": true,
+   "ok_motion": true,
+   "ok": true
+  },
+  "fps": 60,
+  "beats": 5,
+  "engine": "edge",
+  "voice": "ar-AE-FatimaNeural"
+ },
+ "at": 1797281021.8543859
+}
