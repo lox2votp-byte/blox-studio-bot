@@ -1,0 +1,5 @@
+{
+ "phase": "failed",
+ "error": "'str' object has no attribute 'info'",
+ "at": 1797277676.0628352
+}
