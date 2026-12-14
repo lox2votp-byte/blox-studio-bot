@@ -31,7 +31,8 @@ WORKFLOW = ROOT / ".github" / "workflows" / "render.yml"
 SPEC = {
     "mode": ("stills (review shots) or film (the whole film)", "film", True),
     "job_id": ("job id in the bot's queue", None, True),
-    "file_id": ("Telegram file_id of the project tarball", None, True),
+    "project_url": ("HTTPS url of the project tarball, served by the app", "", False),
+    "file_id": ("Telegram file_id of the project tarball (fallback)", None, False),
     "chat_id": ("chat to send the result to", None, True),
     "note_id": ("message to keep updated with progress (0 = none)", "0", False),
     "times": ("stills only: comma separated times in seconds", "", False),
