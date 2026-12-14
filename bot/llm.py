@@ -173,10 +173,20 @@ def _groq_chat(messages, max_tokens=900, temperature=0.8):
         detail = exc.read()[:300].decode("utf-8", "replace")
         if exc.code == 429:
             raise RateLimited("429 too many requests")
-        if exc.code == 400 and "response_format" in detail:
-            payload = send(False)
-        else:
+        if exc.code != 400:
             raise RuntimeError("HTTP %s: %s" % (exc.code, detail))
+        # gpt-oss-120b refuses JSON mode with "Failed to generate JSON / Failed to
+        # validate JSON", which never names response_format, so a guard that waits for
+        # that word never fires: any 400 gets one plain retry before the provider is
+        # dropped from the chain.
+        log.info("groq 400 (%s), retrying without response_format", detail[:120])
+        try:
+            payload = send(False)
+        except urllib.error.HTTPError as exc2:
+            detail2 = exc2.read()[:300].decode("utf-8", "replace")
+            if exc2.code == 429:
+                raise RateLimited("429 too many requests")
+            raise RuntimeError("HTTP %s: %s" % (exc2.code, detail2))
     usage = payload.get("usage") or {}
     log.info("groq %s: tokens in=%s out=%s total=%s",
              payload.get("model") or config.GROQ_MODEL,
