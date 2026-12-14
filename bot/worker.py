@@ -112,7 +112,8 @@ class Worker:
             broadcast.film_failed(job["seconds"], back)
             await self.bot.send_message(
                 chat_id=job["chat_id"],
-                text=style.remote_failed(str(exc), _points.word(back) if back else ""))
+                text=style.remote_failed(refunded=_points.word(back) if back else ""))
+            # the reason is in the log above; the chat got the Arabic line only
             return
         await self.bot.send_message(chat_id=job["chat_id"], text=remote.eta_text())
 
@@ -215,10 +216,10 @@ class Worker:
             from . import broadcast
 
             broadcast.film_failed(job["seconds"], back)
-            extra = ("\n%s أعدنا إليك: %s" % (style.POINTS, _points.word(back))) if back else ""
+            log.exception("job %s failed", job["id"])
             await self.bot.send_message(
                 chat_id=job["chat_id"],
-                text="لم يكتمل الفيديو.\n\n%s%s" % (str(exc)[:900], extra),
+                text=style.film_failed(_points.word(back) if back else ""),
             )
             self.current = None
             return
@@ -259,7 +260,7 @@ class Worker:
             log.exception("delivery failed for job %s", job["id"])
             await self.bot.send_message(
                 chat_id=job["chat_id"],
-                text="الفيديو جاهز في الملف %s، لكن تعذّر إرساله إلى تيليكرام: %s"
-                     % (result["video"], str(exc)[:300]),
+                text="الفيديو جاهز، لكن تعذّر إرساله إلى تيليكرام الآن.\n"
+                     "جرّب مرة أخرى بعد قليل.",
             )
         self.current = None

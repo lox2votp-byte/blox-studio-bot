@@ -49,6 +49,10 @@ on:
         description: "stills only: show the shots, no approval, no job state"
         required: false
         default: "false"
+      site:
+        description: "a film started on the site: deliver by PUT to the app, never to a chat"
+        required: false
+        default: "false"
       shots:
         description: "preview: how many shots to show"
         required: false
@@ -112,6 +116,10 @@ jobs:
           RENDER_FPS: ${{ inputs.fps }}
           # the render key stays a repo secret: the runner sends it, the log masks it
           PROJECT_KEY: ${{ secrets.RENDER_KEY }}
+          # a site film is delivered by PUT to the app, so the runner needs its address and
+          # the same key under the name the site's uploader reads
+          WEB_BASE_URL: ${{ vars.WEB_BASE_URL || secrets.WEB_BASE_URL }}
+          WEB_WORKER_KEY: ${{ secrets.RENDER_KEY }}
         run: |
           python -m bot.render_once \
             --mode "${{ inputs.mode }}" \
@@ -121,6 +129,7 @@ jobs:
             --idea "${{ inputs.idea }}" \
             --seconds "${{ inputs.seconds }}" \
             --preview "${{ inputs.preview }}" \
+            ${{ inputs.site == 'true' && '--site' || '' }} \
             --shots "${{ inputs.shots }}" \
             --project-url "${{ inputs.project_url }}" \
             --project-key "$PROJECT_KEY" \

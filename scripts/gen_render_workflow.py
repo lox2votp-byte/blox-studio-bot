@@ -40,6 +40,7 @@ SPEC = {
     "queue": ("whose job this is: bot or web (also the run name)", "bot", False),
     "run_name": ("the run's name: job-<id>-<queue>, so a dispatch finds its own run", "", False),
     "preview": ("stills only: show the shots, no approval, no job state", "false", False),
+    "site": ("a film started on the site: deliver by PUT to the app, never to a chat", "false", False),
     "shots": ("preview: how many shots to show", "0", False),
     "idea": ("only when the project carries no job.json: the idea slug", "", False),
     "seconds": ("only when the project carries no job.json: the duration", "0", False),

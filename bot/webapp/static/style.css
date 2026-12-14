@@ -254,3 +254,21 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
 .row .btn{flex:1 1 46%}
 video.film{width:100%;border-radius:16px;border:1px solid var(--line);background:#05060f;
   aspect-ratio:9/16;object-fit:contain}
+
+/* ---- شراء محاولات: the mini app page ---- */
+.packs{display:grid;gap:10px;margin-top:6px}
+.pack{display:block;padding:14px 16px;border-radius:14px;background:rgba(10,14,36,.72);
+  border:1px solid rgba(57,230,255,.22)}
+.pack .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.pack .pts{font-size:20px;font-weight:800;color:#fff}
+.pack .usd{font-size:19px;font-weight:800;color:var(--gold);white-space:nowrap}
+.pack .films{margin-top:7px;font-size:13px;font-weight:600;color:var(--muted)}
+.steps{counter-reset:step;list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{counter-increment:step;display:flex;gap:10px;font-size:14px;line-height:1.75;
+  color:var(--muted)}
+.steps li .t{flex:1 1 auto;min-width:0}
+.steps li::before{content:counter(step);flex:0 0 24px;height:24px;border-radius:8px;
+  background:rgba(57,230,255,.15);color:#9fe9ff;font-size:13px;font-weight:800;
+  display:flex;align-items:center;justify-content:center}
+.ltr{unicode-bidi:isolate;direction:ltr;display:inline-block;color:#bff3ff;font-weight:700}
+.big{font-size:26px;font-weight:800;color:#fff;line-height:1.3;margin:2px 0}

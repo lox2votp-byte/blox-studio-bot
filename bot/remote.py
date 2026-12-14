@@ -88,14 +88,24 @@ def _read_state_file(name, job_id):
         return {}
 
 
+def other_queue(queue):
+    return "bot" if (queue or "bot") == "web" else "web"
+
+
 def read_state(job_id, queue="bot"):
     """The runner's report for one job, or {} when it has not written one yet.
 
-    The queue's own file first, then the pre-13.19 name, so a film that was already
-    running when this version deployed is not left behind.
+    Three names are tried in order: the queue's own file, the other queue's name, then the
+    pre-13.19 name. The middle one costs nothing and covers a disagreement with the runner
+    about which prefix a run writes, and the last keeps a film that was already running
+    when this version deployed from being left behind.
     """
-    return (_read_state_file(state_name(job_id, queue), job_id)
-            or _read_state_file(legacy_state_name(job_id), job_id))
+    for name in (state_name(job_id, queue), state_name(job_id, other_queue(queue)),
+                 legacy_state_name(job_id)):
+        found = _read_state_file(name, job_id)
+        if found:
+            return found
+    return {}
 
 
 # ------------------------------------------------------------------------- the hand-off
@@ -220,10 +230,12 @@ async def upload(bot, job, proj, path=None):
 def _delivery_chat(job):
     """Where the runner sends the finished film.
 
-    A bot film goes to its own chat. A site film has no chat, so it goes to the log chat
-    or the owner's DM, and the poll loop pulls the file back to the site's disk from
-    there; the person watches it on the site.
+    A bot film goes to its own chat. A site film has no chat at all: the runner PUTs the
+    film and its stills to the site with the worker key, so nothing about a film made on
+    the site is ever sent to Telegram, not to a log chat and not to his DM.
     """
+    if job.get("web_account"):
+        return 0
     chat = job.get("chat_id") or 0
     if chat:
         return chat
@@ -298,8 +310,15 @@ def run_key(job_id, queue="bot"):
 
 
 def read_preview(job_id, queue="bot"):
-    """The preview's own file: the stills' ids, or {} when there is no preview."""
-    return _read_state_file("preview-" + state_name(job_id, queue), job_id)
+    """The preview's own file: the stills' ids, or {} when there is no preview.
+
+    Same tolerance as read_state: the queue's own name, then the other one.
+    """
+    for name in (state_name(job_id, queue), state_name(job_id, other_queue(queue))):
+        found = _read_state_file("preview-" + name, job_id)
+        if found:
+            return found
+    return {}
 
 
 async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
@@ -324,6 +343,10 @@ async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
         # the runner fetches the project itself; Telegram is not touched at all
         log.info("job %s: project goes over HTTPS (%s)", job["id"], url)
         file_id = ""
+    elif queue == "web":
+        # a site film has no chat to fall back to, and it must not get one
+        raise RuntimeError("فيلم الموقع يحتاج WEB_BASE_URL وWEB_RENDER_KEY ليأخذ المشروع، "
+                           "ولا يُرسل مشروع فيلم الموقع إلى تيليكرام.")
     else:
         file_id = await upload(bot, job, proj)
     inputs = {
@@ -338,6 +361,8 @@ async def start(bot, job, proj, mode, queue="bot", preview=False, shots=0):
         "queue": queue,
         "run_name": run_name(job["id"], queue),
         "preview": "true" if preview else "false",
+        # a site film is delivered by PUT, never to a chat, and the workflow says so
+        "site": "true" if job.get("web_account") else "false",
         "shots": str(int(shots or 0)),
     }
     started_at = datetime.datetime.now(datetime.timezone.utc).timestamp()
@@ -471,11 +496,13 @@ def _poll_once(bot, loop):
                     log.warning("job %s: rendered but the film did not come back", job["id"])
             store.finish(job["id"], video=video, sheet=state.get("sheet"),
                          meta=state.get("meta"))
-            who = job.get("user_id") or job["chat_id"]
+            who = job.get("user_id") or job.get("web_account") or job.get("chat_id")
             try:
                 from . import points as _points
 
-                if not _points.is_owner(who):
+                # a site film has no chat, so the note has nowhere to go: the page shows
+                # the balance, and nothing is sent to anyone
+                if job.get("chat_id") and not _points.is_owner(who):
                     _tell(bot, loop, job["chat_id"],
                           style.delivered_note(_points.balance_line(who).split(":", 1)[-1].strip()))
             except Exception:

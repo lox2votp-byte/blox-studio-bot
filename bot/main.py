@@ -109,17 +109,88 @@ async def on_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await start(update, context)
 
 
-def menu_keyboard(user):
+def shop_url():
+    """The mini app's address, built from the one site URL the bot already uses."""
+    return "%s/shop" % (config.SITE_URL or "").rstrip("/")
+
+
+def shop_row(private=True):
+    """«شراء محاولات»: the mini app in a private chat, a plain link everywhere else.
+
+    A web_app button only opens in a private chat, and an old client that does not
+    know the type shows nothing at all. The URL button is the same page in the
+    browser, so the button is never dead.
+    """
+    from telegram import InlineKeyboardButton, WebAppInfo
+
+    url = shop_url()
+    if private:
+        try:
+            return [InlineKeyboardButton("شراء محاولات", web_app=WebAppInfo(url=url),
+                                         style="success")]
+        except Exception as exc:
+            log.warning("web_app button unavailable (%s: %s); using the plain link",
+                        type(exc).__name__, exc)
+    return [InlineKeyboardButton("شراء محاولات", url=url, style="success")]
+
+
+def shop_keyboard(private=True):
+    from telegram import InlineKeyboardMarkup
+
+    return InlineKeyboardMarkup([shop_row(private)])
+
+
+async def send_shop(update, context):
+    """The packages in text, then one button that opens the mini app page."""
+    chat = update.effective_chat
+    private = (getattr(chat, "type", "") or "private") == "private"
+    text = style.buy_text(config.OWNER_CONTACT)
+    try:
+        await context.bot.send_message(chat_id=chat.id, text=text,
+                                       reply_markup=shop_keyboard(private),
+                                       disable_web_page_preview=True)
+    except Exception as exc:
+        # a group, or a client that refuses the button type: the same page as a link
+        log.warning("shop button refused (%s: %s); sending the plain link",
+                    type(exc).__name__, exc)
+        await context.bot.send_message(chat_id=chat.id,
+                                       text="%s\n%s" % (text, shop_url()),
+                                       reply_markup=shop_keyboard(False),
+                                       disable_web_page_preview=True)
+
+
+async def shop_cmd(update, context: ContextTypes.DEFAULT_TYPE):
+    """/shop: the same message from a typed command, for a group or an old client."""
+    if not await guard(update, context):
+        return
+    await send_shop(update, context)
+
+
+def _private_chat(update):
+    chat = getattr(update, "effective_chat", None)
+    return (getattr(chat, "type", "") or "private") == "private"
+
+
+def menu_keyboard(user, private=True):
     """The /start menu: no idea list, one button per row, full width."""
     rows = [[InlineKeyboardButton("أفكار أخرى", callback_data="p:0", style="success")]]
     if points.is_owner(user.id):
         rows.append([InlineKeyboardButton("إنشاء كود", callback_data="mint", style="primary")])
-    else:
-        rows.append([InlineKeyboardButton("شراء محاولات", callback_data="buy", style="success")])
+    rows.append(shop_row(private))
     rows.append([InlineKeyboardButton("استبدال الكود", callback_data="redeem", style="primary")])
     if config.STOCK_ON:
         rows.append([InlineKeyboardButton("فيديوهات جاهزة", callback_data="stock:get",
                                           style="success")])
+    return InlineKeyboardMarkup(rows)
+
+
+def mint_keyboard():
+    """The owner's three values, one button per row, full width."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    rows = [[InlineKeyboardButton("%d نقطة = %d دولار" % (value, price),
+                                  callback_data="mint:%d" % value, style="success")]
+            for value, price in style.CODE_TIERS]
     return InlineKeyboardMarkup(rows)
 
 
@@ -290,7 +361,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     photo=fh,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=menu_keyboard(user),
+                    reply_markup=menu_keyboard(user, private=_private_chat(update)),
                 )
             store.set_pref(user.id, "welcomed", "1")
         except Exception as exc:
@@ -303,7 +374,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption,
             parse_mode="HTML",
             disable_web_page_preview=True,
-            reply_markup=menu_keyboard(user),
+            reply_markup=menu_keyboard(user, private=_private_chat(update)),
         )
     store.set_pref(user.id, "menu_msg", msg.message_id)
 
@@ -479,7 +550,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data == "buy":
         await ack(query)
-        await context.bot.send_message(chat_id=chat, text=style.buy_text(config.OWNER_CONTACT))
+        await send_shop(update, context)
         return
 
     if data == "mint":
@@ -487,11 +558,32 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not points.is_owner(query.from_user.id):
             await context.bot.send_message(chat_id=chat, text=style.refusal_owner_only())
             return
-        code, value = codes.mint(config.PAID_CODE_POINTS, minted_by=query.from_user.id)
-        log.info("minted a paid code from the button")
+        await context.bot.send_message(chat_id=chat, text=style.mint_menu(),
+                                       reply_markup=mint_keyboard())
+        return
+
+    if data.startswith("mint:"):
+        await ack(query)
+        if not points.is_owner(query.from_user.id):
+            await context.bot.send_message(chat_id=chat, text=style.refusal_owner_only())
+            return
+        try:
+            value = int(data.split(":", 1)[1])
+        except ValueError:
+            value = 0
+        price = dict(style.CODE_TIERS).get(value)
+        if not price:
+            await context.bot.send_message(chat_id=chat, text=style.refusal_owner_only())
+            return
+        code, value = codes.mint(value, minted_by=query.from_user.id)
+        log.info("minted a paid code worth %s from the buttons", value)
+        # the same words the group post uses, so the two can never disagree
         await context.bot.send_message(
-            chat_id=chat, text=style.paid_code(code, points.word(value), config.PAID_CODE_PRICE),
-            reply_markup=codes.copy_keyboard(code))
+            chat_id=chat,
+            text=style.code_share(code, "%d نقطة" % value, style.films_text(value)),
+            reply_markup=codes.copy_keyboard(code), parse_mode="HTML")
+        await context.bot.send_message(chat_id=chat, text=style.mint_menu(),
+                                       reply_markup=mint_keyboard())
         return
 
     if data.startswith("go:"):
@@ -861,25 +953,16 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def code_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Owner only: mint a single-use code worth points, sold outside the bot."""
+    """Owner only: the three values, as buttons. A code is made when he picks one.
+
+    The command used to mint immediately from an argument. It is now the way in to the
+    buttons, and the buttons are the only way a code is made from the bot.
+    """
     user = update.effective_user
     if not points.is_owner(user.id):
         await update.effective_message.reply_text(style.refusal_owner_only())
         return
-    value = config.PAID_CODE_POINTS
-    if context.args:
-        try:
-            value = int(str(context.args[0]).strip())
-        except ValueError:
-            value = config.PAID_CODE_POINTS
-    code, value = codes.mint(value, minted_by=user.id)
-    log.info("minted a paid code for %s point(s)", value)
-    await update.effective_message.reply_text(
-        "رمز مدفوع جديد: %s\nالقيمة: %s\nالسعر المعلن: %s دولاراً\n\n"
-        "رسالة جاهزة للمشتري:\n\n"
-        "«رمزك: %s\nأرسله لي في الخاص، ويُضاف %s إلى رصيدك. الرمز لمرة واحدة فقط.»"
-        % (code, points.word(value), config.PAID_CODE_PRICE, code, points.word(value))
-    )
+    await update.effective_message.reply_text(style.mint_menu(), reply_markup=mint_keyboard())
 
 
 async def on_error(update, context):
@@ -1033,6 +1116,7 @@ def main():
     app.add_handler(CommandHandler("status", status))
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CommandHandler("code", code_cmd))
+    app.add_handler(CommandHandler("shop", shop_cmd))
     app.add_handler(CommandHandler("post", post_cmd))
     app.add_handler(CallbackQueryHandler(on_gate, pattern=r"^gate:check$"))
     app.add_handler(CallbackQueryHandler(on_callback))

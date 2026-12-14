@@ -329,7 +329,8 @@ def job_next_to_render():
         return dict(row) if row else None
 
 
-def job_status(job_id, status, step=None, progress=None, phase=None, prep=None):
+def job_status(job_id, status, step=None, progress=None, phase=None, prep=None,
+               error=None):
     sets, args = ["status=?"], [status]
     if step is not None:
         sets.append("step=?")
@@ -343,6 +344,11 @@ def job_status(job_id, status, step=None, progress=None, phase=None, prep=None):
     if prep is not None:
         sets.append("prep=?")
         args.append(json.dumps(prep, ensure_ascii=False))
+    if error is not None:
+        # a retry clears the reason the last try left behind, so the page stops
+        # showing a failure while the film runs again
+        sets.append("error=?")
+        args.append(error or None)
     args.append(int(job_id))
     with _db() as conn:
         conn.execute("UPDATE jobs SET %s WHERE id=?" % ",".join(sets), args)

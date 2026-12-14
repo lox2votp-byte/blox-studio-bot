@@ -16,13 +16,14 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from .. import config, ideas, points, store, style
-from . import auth, db, pages, render, settings, tg
+from . import auth, db, pages, render, settings, shop, tg
 
 log = logging.getLogger(__name__)
 
 COOKIE = "blox_session"
 MAX_JSON = 64 * 1024
 MAX_UPLOAD = 400 * 1024 * 1024
+MAX_STILL = 12 * 1024 * 1024
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
                 ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                 ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json"}
@@ -160,7 +161,9 @@ class Handler(BaseHTTPRequestHandler):
         if not settings.RENDER_KEY:
             self._json({"ok": False, "error": "the render API is closed: set WEB_RENDER_KEY"}, 503)
             return False
-        got = self.headers.get("X-Render-Key") or ""
+        # the runner sends X-Worker-Key for a site film and its stills; the project fetch
+        # and the older worker use X-Render-Key. Both are the same secret.
+        got = (self.headers.get("X-Worker-Key") or self.headers.get("X-Render-Key") or "")
         if not hmac.compare_digest(got, settings.RENDER_KEY):
             self._json({"ok": False, "error": "bad render key"}, 403)
             return False
@@ -213,6 +216,10 @@ class Handler(BaseHTTPRequestHandler):
             deleted = (query.get("deleted") or [""])[0] == "1"
             return self._html(pages.login_page(self._activation_link(), self._activation_bot(),
                                                deleted))
+
+        if path == "/shop" or path == "/shop/":
+            # the mini app page: public on purpose, nothing here needs an account
+            return self._html(pages.shop_page())
 
         if path == "/app":
             user = self._user()
@@ -326,6 +333,14 @@ class Handler(BaseHTTPRequestHandler):
         match = re.match(r"^/film/(\d+)/shot/(\d+)\.jpg$", path)
         if match:
             return self._shot_file(int(match.group(1)), int(match.group(2)))
+
+        match = re.match(r"^/api/render/(\d+)/film$", path)
+        if match:
+            # the bytes a site film was delivered as, for a watch that is not on the box
+            # that took the PUT. Worker key only: never a person's session.
+            if not self._worker_ok():
+                return
+            return self._film_bytes(int(match.group(1)))
 
         match = re.match(r"^/film/(\d+)\.mp4$", path)
         if match:
@@ -458,6 +473,20 @@ class Handler(BaseHTTPRequestHandler):
             render.fail(int(match.group(1)), body.get("error") or "")
             return self._json({"ok": True})
 
+        if path == "/api/shop/me":
+            body = self._body() or {}
+            person = shop.check_init_data(body.get("initData") or "")
+            if not person:
+                return self._json({"ok": False, "error": "توقيع غير صالح."}, 401)
+            tg_id = str(person.get("id"))
+            out = {"ok": True, "balance": points.balance(tg_id),
+                   "unlimited": points.is_owner(tg_id)}
+            account = db.account_by_tg(tg_id)
+            if account:
+                out["site_text"] = "ورصيد حسابك في الموقع: %s" % points.word(
+                    points.balance(account["user_id"]))
+            return self._json(out)
+
         if path == "/api/login":
             body = self._body() or {}
             account, error = auth.login(body.get("username") or "", body.get("password") or "",
@@ -533,12 +562,27 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             return self._cancel_film(user, int(match.group(1)))
 
+        # the film page's two decisions. Without these the page's buttons posted into a
+        # 404 and a person saw "خطأ في الجواب" instead of a render starting.
+        match = re.match(r"^/api/films/(\d+)/(start|back)$", path)
+        if match:
+            job_id = int(match.group(1))
+            if match.group(2) == "start":
+                return self._start_film(user, job_id)
+            return self._back_film(user, job_id)
+
         return self._json({"ok": False, "error": "not found"}, 404)
 
     # ------------------------------------------------------------ PUT (film upload)
 
     def _put(self):
         parsed = urlparse(self.path)
+        named = re.match(r"^/api/render/(\d+)/stills/([A-Za-z0-9._-]{1,80})$", parsed.path)
+        if named:
+            return self._put_still(int(named.group(1)), named.group(2))
+        still = re.match(r"^/api/render/(\d+)/shot/(\d+)\.jpg$", parsed.path)
+        if still:
+            return self._put_still(int(still.group(1)), int(still.group(2)))
         match = re.match(r"^/api/render/(\d+)/film$", parsed.path)
         if not match:
             return self._json({"ok": False, "error": "not found"}, 404)
@@ -585,6 +629,48 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("saving the film failed")
             return self._json({"ok": False, "error": str(exc)}, 500)
         return self._json({"ok": True, "job": job_id})
+
+    def _put_still(self, job_id, name):
+        """One preview still, PUT by the runner: /stills/<name> or the older /shot/<n>.jpg.
+
+        The film page reads these from this disk, so a site preview never needs a chat.
+        """
+        if not self._worker_ok():
+            return
+        if not db.job(job_id):
+            return self._json({"ok": False, "error": "لا يوجد فيلم بهذا الرقم."}, 404)
+        if not name or "/" in str(name) or ".." in str(name):
+            return self._json({"ok": False, "error": "bad still name"}, 400)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_STILL:
+            return self._json({"ok": False, "error": "bad length"}, 411)
+        render.FILM_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = render.FILM_DIR / ("job-%04d-still-%s.part" % (job_id, name))
+        left = length
+        with open(tmp, "wb") as fh:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                fh.write(chunk)
+                left -= len(chunk)
+        if left:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return self._json({"ok": False, "error": "upload cut short"}, 400)
+        try:
+            kept = render.save_still(job_id, name, str(tmp))
+        except Exception as exc:
+            log.exception("saving a still failed")
+            return self._json({"ok": False, "error": str(exc)}, 500)
+        if not kept:
+            return self._json({"ok": False, "error": "the still is empty"}, 400)
+        return self._json({"ok": True, "job": job_id, "still": str(name)})
 
     # ------------------------------------------------------------ actions
 
@@ -710,12 +796,13 @@ class Handler(BaseHTTPRequestHandler):
             "step": job.get("step") or "",
             "progress": job.get("progress") or 0,
             "shots": shots,
-            "can_start": job["status"] in ("webawait", "web"),
+            "can_start": job["status"] in ("webawait", "web", "failed"),
             "cost": cost,
             "cost_text": points.word(cost),
             "balance_text": points.word(points.balance(user["user_id"])),
             "video": ("/film/%d.mp4" % job["id"]) if job.get("video") else None,
-            "error": (job.get("error") or "")[:300],
+            # the stored reason is internal; the page gets one Arabic sentence
+            "error": "لم يكتمل الفيلم. جرّب مرة أخرى." if job.get("error") else "",
         }})
 
     def _start_film(self, user, job_id):
@@ -730,6 +817,17 @@ class Handler(BaseHTTPRequestHandler):
         if error:
             return self._json({"ok": False, "error": error}, 409)
         return self._json({"ok": True, "status": job["status"]})
+
+    def _film_bytes(self, job_id):
+        """The finished film as it sits on this disk, for the runner's own watch."""
+        path = render.FILM_DIR / ("job-%04d.mp4" % int(job_id))
+        if not path.exists() or not path.stat().st_size:
+            return self._json({"ok": False, "error": "no film on this box"}, 404)
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return self._json({"ok": False, "error": "the film could not be read"}, 500)
+        return self._send(200, data, "video/mp4", {"Cache-Control": "no-store"})
 
     def _shot_file(self, job_id, n):
         user = self._user()
@@ -774,7 +872,8 @@ class Handler(BaseHTTPRequestHandler):
                 "url": ("/film/%d" % job["id"]),
                 "video_url": ("/film/%d.mp4" % job["id"]) if job.get("video") else None,
                 "shots": len(render.shots_for(job)),
-                "error": (job.get("error") or "")[:300],
+                # the stored reason is internal; the page gets one Arabic sentence
+            "error": "لم يكتمل الفيلم. جرّب مرة أخرى." if job.get("error") else "",
                 "meta": {k: meta.get(k) for k in ("title", "description", "hashtags")} if meta else {},
             })
         return out

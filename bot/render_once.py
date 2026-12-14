@@ -1,7 +1,13 @@
 """One film on a runner: the same code the bot uses, without the polling loop.
 
+    python -m bot.render_once --mode film  --project-url <url> --project-key <key> --chat-id <id>
+    python -m bot.render_once --mode stills --project-url <url> --project-key <key> --chat-id <id> --times 1.2,3.4
     python -m bot.render_once --mode film  --file-id <tg file_id> --chat-id <id> [--note-id N]
-    python -m bot.render_once --mode stills --file-id <tg file_id> --chat-id <id> --times 1.2,3.4
+
+The project comes from the app over HTTPS: GET /api/render/<id>/project.tar behind the
+X-Render-Key header. A file_id is still accepted as a fallback, but the Bot API lets a
+bot upload 50 MB and download only 20 MB, so any project over that ceiling can never be
+fetched back through get_file, and the URL is the only way in for it.
 
 The job itself rides in the tarball as job.json, next to the project. The workflow names
 that file (--job-file job.json, inside the unpacked project) and passes --job-id, so a
@@ -14,6 +20,7 @@ the chat, and writes the outcome to the state branch so the bot can mirror it.
 import argparse
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -25,7 +32,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import config, deliver, hygiene, kit, pipeline, remote, style
+from . import config, deliver, hygiene, kit, pipeline, style
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s", level=logging.INFO)
 # the bot token sits in every request URL: keep httpx and telegram quiet on a runner
@@ -71,13 +78,12 @@ def fetch_project(url, dest, key="", header=PROJECT_KEY_HEADER, max_mb=300, time
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, method="GET")
-    req.add_header("User-Agent", PROJECT_USER_AGENT)
-    req.add_header("Accept", "application/gzip, application/x-gzip, application/octet-stream, */*")
-    # no gzip transfer encoding: the body is already a gzip tarball, and urllib does not
-    # decompress what it receives
-    req.add_header("Accept-Encoding", "identity")
     if key:
         req.add_header(header, key)
+    req.add_header("Accept", "application/gzip, application/x-gzip, application/octet-stream, */*")
+    # a bare urllib request is answered by an HTML block page in front of the app, before
+    # the key is ever looked at: the request has to look like a browser
+    req.add_header("User-Agent", PROJECT_USER_AGENT)
     limit = max(1, int(max_mb)) * 1024 * 1024
     written = 0
     try:
@@ -98,19 +104,11 @@ def fetch_project(url, dest, key="", header=PROJECT_KEY_HEADER, max_mb=300, time
             head = _printable(exc.read(400))
         except Exception:
             head = ""
-        ctype = ((exc.headers or {}).get("Content-Type") or "").split(";")[0].strip().lower()
-        html = head.startswith("<") or "html" in ctype
-        if html:
-            # the app answers JSON, so HTML never came from it: something in front
-            # refused the request before the key was ever looked at
-            why = ("blocked before the app (an HTML page came back, not the app's JSON - a "
-                   "proxy or Cloudflare in front of it refused the request)")
-        else:
-            why = {401: "the render key is missing or wrong",
-                   403: "the render key was refused",
-                   404: "no project is stored under that id",
-                   500: "the app failed while packing the project"}.get(
-                       exc.code, "the app refused the download")
+        why = {401: "the render key is missing or wrong",
+               403: "the render key was refused",
+               404: "no project is stored under that id",
+               500: "the app failed while packing the project"}.get(
+                   exc.code, "the app refused the download")
         raise ProjectError("project download failed: HTTP %s, %s%s" % (
             exc.code, why, (" [%s]" % head) if head else ""))
     except urllib.error.URLError as exc:
@@ -161,6 +159,85 @@ def unpack(archive, workdir):
     return roots[0]
 
 
+# ------------------------------------------------------------- the site's own queue
+# A film started on the site belongs to the site. Its delivery is the bytes landing on the
+# app's disk, not a message in anyone's Telegram chat, so a site run never opens a chat.
+
+SITE_KEY_HEADER = "X-Worker-Key"
+SITE_FILM_PATH = "/api/render/%d/film"
+SITE_STILL_PATH = "/api/render/%d/stills/%s"
+
+
+class SiteError(RuntimeError):
+    """The app did not take the film. Raised off the event loop, turned into one line."""
+
+
+def site_base():
+    for name in ("WEB_BASE_URL", "SITE_URL", "WEBAPP_URL"):
+        val = os.environ.get(name)
+        if val:
+            return val.rstrip("/")
+    return ""
+
+
+def site_key():
+    for name in ("WEB_WORKER_KEY", "RENDER_WORKER_KEY", "RENDER_KEY", "PROJECT_KEY"):
+        val = os.environ.get(name)
+        if val:
+            return val
+    return ""
+
+
+def put_bytes(url, data, key="", header=SITE_KEY_HEADER, content_type="application/octet-stream",
+              timeout=300):
+    """Hand the bytes to the app. Returns the receipt that goes into the state file."""
+    req = urllib.request.Request(url, data=data, method="PUT")
+    req.add_header("Content-Type", content_type)
+    req.add_header("Content-Length", str(len(data)))
+    if key:
+        req.add_header(header, key)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            reply = _printable(resp.read(300))
+    except urllib.error.HTTPError as exc:
+        try:
+            head = _printable(exc.read(300))
+        except Exception:
+            head = ""
+        why = {401: "the worker key is missing or wrong", 403: "the worker key was refused",
+               404: "no such render on the app", 413: "the app refused a file that size",
+               507: "the app is out of disk"}.get(exc.code, "the app refused the upload")
+        raise SiteError("film upload failed: HTTP %s, %s%s" % (
+            exc.code, why, (" [%s]" % head) if head else ""))
+    except urllib.error.URLError as exc:
+        raise SiteError("film upload failed: cannot reach %s (%s)" % (url, exc.reason))
+    return {"url": url, "status": status, "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "reply": reply}
+
+
+def put_film(job_id, video, key="", base=None):
+    base = (base or site_base()).rstrip("/")
+    if not base:
+        raise SiteError("no site to deliver to: set WEB_BASE_URL on the runner")
+    data = Path(video).read_bytes()
+    return put_bytes(base + SITE_FILM_PATH % int(job_id), data, key, content_type="video/mp4")
+
+
+def put_stills(job_id, files, key="", base=None):
+    base = (base or site_base()).rstrip("/")
+    if not base:
+        raise SiteError("no site to deliver to: set WEB_BASE_URL on the runner")
+    out = []
+    for f in files:
+        f = Path(f)
+        rec = put_bytes(base + SITE_STILL_PATH % (int(job_id), f.name), f.read_bytes(), key,
+                        content_type="image/jpeg")
+        rec["name"] = f.name
+        out.append(rec)
+    return out
+
+
 class Progress:
     """Edit one message in the chat, never more often than every few seconds."""
 
@@ -199,11 +276,12 @@ def _gh(method, url, payload=None):
     return json.loads(body) if body.strip() else {}
 
 
-def write_state(job_id, payload, queue="bot"):
-    """Commit the job's state file to the state branch, creating the branch if needed.
+def write_state(job_id, payload, queue=None):
+    """Commit state/<queue>-<id>.json to the state branch, creating the branch if needed.
 
-    The queue is in the file name: the bot's poll and the site's watch each read only
-    their own queue, so one film can never finish or fail another.
+    Two queues share one jobs table and one id sequence, so the file carries the queue:
+    a bot film's state and a site film's state never sit on the same name. With no queue
+    given, a site payload (it says `site`) goes to the web file.
     """
     if not (config.GITHUB_TOKEN and config.GITHUB_REPO):
         log.warning("no GITHUB_TOKEN/GITHUB_REPO: state not written")
@@ -222,7 +300,8 @@ def write_state(job_id, payload, queue="bot"):
         except Exception:
             log.warning("could not create the %s branch", branch, exc_info=True)
             return False
-    path = "%s/%s" % (remote.STATE_DIR, remote.state_name(job_id, queue))
+    queue = queue or ("web" if payload.get("site") else "bot")
+    path = "state/%s-%d.json" % (queue, int(job_id))
     body = json.dumps(payload, ensure_ascii=False, indent=1)
     url = "%s/contents/%s" % (api, path)
     sha = None
@@ -240,49 +319,20 @@ def write_state(job_id, payload, queue="bot"):
     return True
 
 
-def write_preview(job_id, payload, queue="bot"):
-    """The preview's own file: the stills' ids for the site, and no job phase at all.
-
-    It is not the job's state and nothing reads it as one: a preview cannot be mistaken
-    for an approval, and a missing preview file only means the site shows no stills.
-    """
-    if not (config.GITHUB_TOKEN and config.GITHUB_REPO):
-        return False
-    api = "https://api.github.com/repos/" + config.GITHUB_REPO
-    branch = config.RENDER_STATE_BRANCH
-    try:
-        _gh("GET", "%s/git/ref/heads/%s" % (api, branch))
-    except urllib.error.HTTPError:
-        try:
-            base = _gh("GET", "%s/git/ref/heads/%s" % (api, config.GITHUB_REF))
-            _gh("POST", "%s/git/refs" % api,
-                {"ref": "refs/heads/" + branch, "sha": ref_sha(base)})
-        except Exception:
-            log.warning("could not create the %s branch", branch, exc_info=True)
-            return False
-    path = "%s/preview-%s" % (remote.STATE_DIR, remote.state_name(job_id, queue))
-    body = json.dumps(payload, ensure_ascii=False, indent=1)
-    url = "%s/contents/%s" % (api, path)
-    sha = None
-    try:
-        sha = _gh("GET", "%s?ref=%s" % (url, branch)).get("sha")
-    except urllib.error.HTTPError:
-        pass
-    out = {"message": "preview for job %s" % job_id,
-           "content": base64.b64encode(body.encode("utf-8")).decode("ascii"),
-           "branch": branch}
-    if sha:
-        out["sha"] = sha
-    _gh("PUT", url, out)
-    log.info("preview written: %s", path)
-    return True
-
-
-def ref_sha(answer):
-    return (answer or {}).get("object", {}).get("sha")
-
-
 # ------------------------------------------------------------------------- the two modes
+
+def preview_times(proj, count):
+    """The midpoints of the first `count` shots, for a preview of the film's beats."""
+    try:
+        shots = json.loads((Path(proj) / "shots.json").read_text(encoding="utf-8"))
+        plan = shots.get("shots") or []
+    except Exception:
+        return []
+    out = []
+    for start, end in plan[:max(1, count)]:
+        out.append(round((float(start) + float(end)) / 2.0, 2))
+    return out
+
 
 async def do_stills(bot, job, proj, args):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
@@ -291,15 +341,6 @@ async def do_stills(bot, job, proj, args):
     times = job.get("times") or [float(t) for t in (args.times or "").split(",") if t.strip()]
     if getattr(args, "shots", 0):
         times = preview_times(proj, int(args.shots)) or times
-    if not times:
-        # a preview that names no moments shows one still from the middle of each shot;
-        # build.py has no default for the times argument and dies on an empty one
-        times = preview_times(proj, 5)
-    if not times:
-        # a project that has no shot plan yet (the site previews before the plan is made)
-        # still gets a look at the film: five moments spread across its length
-        end = float(job.get("seconds") or 15)
-        times = [round(end * f, 2) for f in (0.15, 0.35, 0.5, 0.65, 0.85)]
     note = Progress(bot, args.chat_id, args.note_id, every=10)
     await note("اللقطات", 10)
     log_text = await asyncio.to_thread(kit.stills, proj, times)
@@ -317,50 +358,60 @@ async def do_stills(bot, job, proj, args):
     files = [folder / ("t_%.2f.jpg" % t) for t in times]
     files = [f for f in files if f.exists()]
     lines = job.get("lines") or []
-    media, ids, file_ids = [], [], []
-    for i, f in enumerate(files):
-        cap = lines[i] if i < len(lines) and isinstance(lines[i], str) else ""
-        media.append(InputMediaPhoto(open(f, "rb").read(), caption=cap[:1024]))
-    if media and not args.no_send:
-        try:
-            sent = await bot.send_media_group(chat_id=args.chat_id, media=media)
-            ids = [m.message_id for m in sent]
-            # the file ids are how the site pulls the stills onto its own disk
-            file_ids = [(m.photo[-1].file_id if getattr(m, "photo", None) else "")
-                        for m in sent]
-        except Exception:
-            log.exception("stills could not be sent")
+    site = bool(getattr(args, "site", False) or job.get("site"))
+    media, ids, posted = [], [], []
+    if site:
+        # the site's own preview: the pictures land on the app's disk, nothing goes to a chat
+        if files:
+            try:
+                posted = await asyncio.to_thread(put_stills, job["id"], files, site_key())
+            except SiteError as exc:
+                log.error("%s", exc)
+                if not args.no_state:
+                    write_state(job["id"], {"phase": "failed", "error": str(exc)[:900],
+                                            "site": True, "at": time.time()})
+                raise
+    else:
+        for i, f in enumerate(files):
+            cap = lines[i] if i < len(lines) and isinstance(lines[i], str) else ""
+            media.append(InputMediaPhoto(open(f, "rb").read(), caption=cap[:1024]))
+        if media and not args.no_send:
+            try:
+                sent = await bot.send_media_group(chat_id=args.chat_id, media=media)
+                ids = [m.message_id for m in sent]
+            except Exception:
+                log.exception("stills could not be sent")
     gate = None
-    if preview:
-        # a preview never asks for approval and never touches the job row: the site reads
-        # the file ids from a preview file of its own, and nothing else can see it
-        log.info("preview: %d stills rendered for job %s", len(file_ids), job["id"])
-        if not args.no_state and file_ids:
-            write_preview(job["id"], {"file_ids": file_ids, "times": times,
-                                      "lines": lines, "at": time.time()},
-                          _queue(job, args))
+    if preview and not site:
+        # a preview never writes state and never asks for approval: the job is untouched
+        log.info("preview: %d stills rendered, nothing written to state", len(ids))
         return
-    if not args.no_send:
+    if not args.no_send and not site:
         gate = await bot.send_message(
             chat_id=args.chat_id,
             text=style.stills_gate(_minutes(estimate), frames),
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("ابدأ الرندر", callback_data="go:%s" % job["id"], style="success"),
-                InlineKeyboardButton("رجوع للتعديل", callback_data="no:%s" % job["id"], style="danger"),
+                InlineKeyboardButton("كمّل الفيديو", callback_data="go:%s" % job["id"], style="success"),
+                InlineKeyboardButton("غيّر الفكرة", callback_data="no:%s" % job["id"], style="danger"),
             ]]),
         )
-    state = {"phase": "awaiting", "note_id": gate.message_id if gate else None,
+    state = {"phase": ("preview" if preview else "awaiting"),
+             "note_id": gate.message_id if gate else None,
              "estimate": estimate, "frames": frames, "times": times,
-             "lines": lines, "stills_msgs": ids, "stills_file_ids": file_ids,
-             "at": time.time()}
+             "lines": lines, "stills_msgs": ids, "at": time.time()}
+    if site:
+        state["site"] = True
+        state["stills"] = posted
     if not args.no_state:
-        write_state(job["id"], state, _queue(job, args))
-    log.info("stills done: %d images, %.0f frames, estimate %.0f s", len(ids), frames, estimate)
+        write_state(job["id"], state)
+    log.info("stills done: %d images (%d on the site), %.0f frames, estimate %.0f s",
+             len(files), len(posted), frames, estimate)
 
 
 async def do_film(bot, job, proj, args):
     job = dict(job)
     job["out_dir"] = str(proj)
+    site = bool(getattr(args, "site", False) or job.get("site"))
     note = Progress(bot, args.chat_id, args.note_id)
     loop = asyncio.get_running_loop()
 
@@ -371,61 +422,67 @@ async def do_film(bot, job, proj, args):
     except Exception as exc:
         log.exception("render failed")
         if not args.no_state:
-            write_state(job["id"], {"phase": "failed", "error": str(exc)[:900],
-                                    "at": time.time()}, _queue(job, args))
-        if not args.no_send:
+            state = {"phase": "failed", "error": str(exc)[:900], "at": time.time()}
+            if site:
+                state["site"] = True
+            write_state(job["id"], state)
+        if not args.no_send and not site:
             try:
-                await bot.send_message(chat_id=args.chat_id,
-                                       text="لم يكتمل الفيديو.\n\n%s" % str(exc)[:900])
+                # the reason is a log line and the state file, never the person's text
+                await bot.send_message(chat_id=args.chat_id, text=style.film_failed(""))
             except Exception:
                 log.warning("could not tell the chat", exc_info=True)
         raise
-    sent = None
-    if not args.no_send:
-        if job.get("site"):
-            # a site film goes to the delivery chat as a file, so the site can pull it
-            # back by file id. It never takes the bot's own delivery path, which writes
-            # to whoever the job's chat is.
-            sent = await deliver.send_site_film(bot, job["chat_id"], Path(result["video"]))
-        else:
-            sent = await deliver.send_result(bot, job, result)
+    receipt = None
+    if site:
+        # the site's film is delivered by the bytes landing on the app's disk
+        video = result.get("video")
+        if not video or not Path(video).exists():
+            if not args.no_state:
+                write_state(job["id"], {"phase": "failed", "site": True,
+                                        "error": "the render produced no film file",
+                                        "at": time.time()})
+            raise SiteError("the render produced no film file")
+        try:
+            receipt = await asyncio.to_thread(put_film, job["id"], video, site_key())
+        except SiteError as exc:
+            log.error("%s", exc)
+            if not args.no_state:
+                write_state(job["id"], {"phase": "failed", "site": True,
+                                        "error": str(exc)[:900], "at": time.time()})
+            raise
+    elif not args.no_send:
+        await deliver.send_result(bot, job, result)
         if args.note_id:
             try:
                 await hygiene.drop(bot, args.chat_id, args.note_id)
             except Exception:
                 pass
     if not args.no_state:
-        # the file id is how the site pulls a remotely rendered film back to its own disk
-        file_id = ""
-        try:
-            file_id = getattr(getattr(sent, "video", None), "file_id", "") or ""
-        except Exception:
-            file_id = ""
-        write_state(job["id"], {"phase": "done", "video": str(result.get("video") or ""),
-                                "video_file_id": file_id,
-                                "sheet": str(result.get("sheet") or ""),
-                                "meta": result.get("meta"), "at": time.time()},
-                    _queue(job, args))
-    log.info("film done: %s", result.get("video"))
+        state = {"phase": "done", "video": "" if site else str(result.get("video") or ""),
+                 "sheet": "" if site else str(result.get("sheet") or ""),
+                 "meta": result.get("meta"), "at": time.time()}
+        if site:
+            state["site"] = True
+            state["film"] = receipt
+        write_state(job["id"], state)
+    log.info("film done: %s%s", result.get("video"),
+             (" (posted to the site: %s bytes, %s)" % (receipt["bytes"], receipt["sha256"][:12])
+              if receipt else ""))
 
 
 def read_job(proj, work, job_file="", job_id=0, chat_id=0, times="", fps=0,
-             mode="film", queue="bot", idea="", seconds=0):
+             mode="", queue="bot", idea="", seconds=0):
     """The job for this run: the file that travels with the project, or the workflow inputs.
 
     --job-file may be absolute or a name inside the unpacked project. With no file at all
-    the inputs are enough, so a missing job.json can no longer stop a render, but a film
-    still needs its idea and its duration: without them `render_job` fails minutes in, so
-    the run refuses at the start instead.
+    the inputs are enough, so a missing job.json can no longer stop a render.
     """
     wanted = []
     if job_file:
         path = Path(job_file)
         wanted.append(path if path.is_absolute() else Path(proj) / job_file)
-    # then the file in the project itself, then one in the work dir. Never the project's
-    # parent: a work dir can hold more than one project, and the wrong job.json is worse
-    # than none.
-    wanted += [Path(proj) / "job.json", Path(work) / "job.json"]
+    wanted += [Path(proj) / "job.json", Path(proj).parent / "job.json", Path(work) / "job.json"]
     for candidate in wanted:
         if not candidate.exists():
             continue
@@ -438,33 +495,15 @@ def read_job(proj, work, job_file="", job_id=0, chat_id=0, times="", fps=0,
             log.info("job %s read from %s", job["id"], candidate)
             return job
     if job_id:
-        if mode == "film" and not (idea and int(seconds or 0)):
-            raise SystemExit(
-                "no job.json for job %s, and no --idea/--seconds: a film cannot be rendered "
-                "without its idea and its duration" % job_id)
+        if (mode or "") == "film" and not (idea or ""):
+            raise SystemExit("no job.json and no --idea: a film needs the idea it renders")
         log.warning("no job.json in the project: job %s comes from the workflow inputs", job_id)
         return {"id": int(job_id), "chat_id": int(chat_id or 0),
+                "mode": mode or "", "queue": queue or "bot",
+                "idea": idea or "", "seconds": int(seconds or 0),
                 "times": [float(t) for t in (times or "").split(",") if t.strip()],
-                "fps": int(fps or 0), "idea": idea, "seconds": int(seconds or 0),
-                "queue": queue, "mode": mode, "source": "workflow inputs"}
+                "fps": int(fps or 0), "source": "workflow inputs"}
     raise SystemExit("no job.json and no --job-id: the runner does not know which job this is")
-
-
-def preview_times(proj, count):
-    """The midpoints of the first `count` shots, for a preview of the film's beats."""
-    try:
-        shots = json.loads((Path(proj) / "shots.json").read_text(encoding="utf-8"))
-        plan = shots.get("shots") or []
-    except Exception:
-        return []
-    out = []
-    for start, end in plan[:max(1, count)]:
-        out.append(round((float(start) + float(end)) / 2.0, 2))
-    return out
-
-
-def _queue(job, args):
-    return (job.get("queue") or getattr(args, "queue", "") or "bot").strip() or "bot"
 
 
 def _minutes(seconds):
@@ -475,11 +514,13 @@ def _minutes(seconds):
 async def amain(argv=None):
     ap = argparse.ArgumentParser(description="render one film on a runner")
     ap.add_argument("--mode", choices=("stills", "film"), required=True)
-    ap.add_argument("--file-id", default="", help="Telegram file_id of the project tarball")
+    ap.add_argument("--file-id", default="",
+                    help="Telegram file_id of the project tarball (fallback, 20 MB ceiling)")
     ap.add_argument("--project-url", default="",
-                    help="HTTPS url of the project tarball, preferred over --file-id")
+                    help="HTTPS URL of the project tarball, the app's /api/render/<id>/project.tar")
     ap.add_argument("--project-key", default="",
-                    help="value of the X-Render-Key header (or set PROJECT_KEY in the environment)")
+                    help="value of the %s header (or set PROJECT_KEY in the environment)"
+                         % PROJECT_KEY_HEADER)
     ap.add_argument("--project-key-header", default=PROJECT_KEY_HEADER,
                     help="the header the app reads the key from")
     ap.add_argument("--project-max-mb", type=int, default=300,
@@ -487,9 +528,6 @@ async def amain(argv=None):
     ap.add_argument("--project", default="", help="an already unpacked project directory")
     ap.add_argument("--job-file", default="", help="job.json inside the unpacked project")
     ap.add_argument("--job-id", type=int, default=0, help="the job id, when no file is found")
-    ap.add_argument("--queue", default="bot", help="whose job this is: bot or web")
-    ap.add_argument("--idea", default="", help="the idea slug, when no file is found")
-    ap.add_argument("--seconds", type=int, default=0, help="the duration, when no file is found")
     ap.add_argument("--chat-id", type=int, default=0,
                     help="chat to send to, when job.json does not carry one")
     ap.add_argument("--note-id", type=int, default=0)
@@ -497,12 +535,13 @@ async def amain(argv=None):
     ap.add_argument("--fps", type=int, default=0)
     ap.add_argument("--no-send", action="store_true")
     ap.add_argument("--no-state", action="store_true")
-    ap.add_argument("--preview", nargs="?", const="true", default="",
+    ap.add_argument("--site", action="store_true",
+                    help="a film started on the site: deliver by PUT, never to a chat")
+    ap.add_argument("--preview", action="store_true",
                     help="stills only: send the frames, no approval keyboard, no state")
     ap.add_argument("--shots", type=int, default=0,
                     help="preview: how many shots to show, taken from shots.json")
     args = ap.parse_args(argv)
-    args.preview = str(args.preview).strip().lower() in ("1", "true", "yes")
 
     from telegram import Bot
 
@@ -535,25 +574,33 @@ async def amain(argv=None):
                 raise SystemExit("no project: pass --project-url (and --project-key), "
                                  "or --file-id, or --project for an unpacked directory")
             proj = unpack(archive, work)
-        job = read_job(proj, work, args.job_file, args.job_id,
-                       args.chat_id, args.times, args.fps,
-                       args.mode, args.queue, args.idea, args.seconds)
-        chat_id = int(job.get("chat_id") or args.chat_id or 0)
-        if not chat_id and not args.no_send:
-            raise SystemExit("no chat to deliver to: pass --chat-id or put chat_id in job.json")
-        job["chat_id"] = chat_id
-        args.chat_id = chat_id
-        if args.mode == "stills":
-            await do_stills(bot, job, proj, args)
+        job = read_job(proj, work, args.job_file, args.job_id, args.chat_id, args.times,
+                       args.fps, args.mode, args.queue, args.idea, args.seconds)
+        site = bool(args.site or job.get("site"))
+        args.site = site
+        if site:
+            # a site film has no chat at all: that is normal, not a failure
+            args.no_send = True
+            args.chat_id = 0
+            job["chat_id"] = 0
+            if not site_base():
+                raise SystemExit("a site run needs WEB_BASE_URL: there is nowhere to deliver")
         else:
-            await do_film(bot, job, proj, args)
-    finally:
+            chat_id = int(job.get("chat_id") or args.chat_id or 0)
+            if not chat_id and not args.no_send:
+                raise SystemExit("no chat to deliver to: pass --chat-id or put chat_id in job.json")
+            job["chat_id"] = chat_id
+            args.chat_id = chat_id
         try:
-            await bot.close()
-        except Exception as exc:
-            # a run whose film is already delivered must not fail at shutdown: Telegram
-            # flood control on the close call once turned a good film into a red run
-            log.warning("bot close: %s", exc)
+            if args.mode == "stills":
+                await do_stills(bot, job, proj, args)
+            else:
+                await do_film(bot, job, proj, args)
+        except SiteError as exc:
+            # one line in the run log, not a traceback: the site's delivery failed
+            raise SystemExit(str(exc))
+    finally:
+        await bot.close()
     return 0
 
 

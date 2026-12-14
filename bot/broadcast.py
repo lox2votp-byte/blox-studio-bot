@@ -183,8 +183,12 @@ def refunded(attempts_back):
 
 
 def code(points_value, today=None):
-    """Someone redeemed a code, and how many people did that today."""
-    detail = "القيمة: %s" % attempts(points_value)
+    """Someone redeemed a code: the points that were added, and today's count.
+
+    Worded as points added, never as a sale: a code can be given away, and the post
+    does not know how it left his hands.
+    """
+    detail = "أُضيفت %s" % attempts(points_value)
     if today:
         detail += " · استخدمه اليوم %s" % people(today)
     return post(_compose("🪙 استُخدم رمز", detail))
@@ -209,9 +213,16 @@ def new_code(points_value, minutes, kind="frequent"):
                          "القيمة: %s · صالح %s" % (attempts(points_value), window)))
 
 
-def paid_code(points_value):
-    """A paid code was bought through him."""
-    return post(_compose("💳 بِيع رمز", "القيمة: %s" % attempts(points_value)))
+def code_minted(code, value_text, films_line):
+    """A code was made: the code itself, what it gives, and how to use it once.
+
+    Not a sale. He can mint a code long before anyone pays for it, so the post says
+    what the code gives and nothing about money, and carries no name at all.
+    """
+    from . import style
+
+    return post(_compose("%s رمز جديد" % style.POINTS,
+                         style.code_body(code, value_text, films_line)))
 
 
 def update(text):

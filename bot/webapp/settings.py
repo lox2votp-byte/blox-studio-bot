@@ -48,11 +48,16 @@ from .. import config as _config  # noqa: E402  (bot.config loads .env first)
 WORK_DIR = _config.WORK_DIR
 # how long a phone-binding link stays usable
 LINK_MINUTES = _i("WEB_LINK_MINUTES", 15)
-# the contact block: buy attempts from a person, never from the site
+# the contact block: buy attempts from a person, never from the site.
+# These three are the only place the contacts are written, and he confirmed them:
+# Telegram @Lox_2_v, this Gmail, and 0706228578 as +212706228578. Nothing else of his
+# goes on the page: no address, no card details, no second number.
 CONTACT_TG = _s("CONTACT_TELEGRAM", "Lox_2_v")
 CONTACT_EMAIL = _s("CONTACT_EMAIL", "ossamaelbouhali53@gmail.com")
 CONTACT_WHATSAPP = _s("CONTACT_WHATSAPP", "212706228578")
 CONTACT_WHATSAPP_DISPLAY = _s("CONTACT_WHATSAPP_DISPLAY", "0706228578")
+# the mini app (page /shop): how long a Telegram WebApp signature stays usable
+SHOP_INITDATA_MINUTES = _i("WEB_SHOP_INITDATA_MINUTES", 1440)
 # the bot's username, filled at start from the running bot; this is the fallback
 BOT_USERNAME = _s("WEB_BOT_USERNAME", "BloxStudioBot")
 

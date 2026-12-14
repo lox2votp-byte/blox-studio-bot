@@ -76,14 +76,16 @@ POINTS_DAILY_GRANT = _i("POINTS_DAILY_GRANT", 3)
 # group codes: length, validity, value, how many people can use one, and how often
 CODE_LEN = _i("CODE_LEN", 5)
 CODE_MINUTES = _f("CODE_MINUTES", 5)
-CODE_POINTS = _i("CODE_POINTS", 5)
-CODE_DAILY_POINTS = _i("CODE_DAILY_POINTS", 3)
+# a group code is worth one attempt, for one person, used once (his decision)
+CODE_POINTS = _i("CODE_POINTS", 1)
+CODE_DAILY_POINTS = _i("CODE_DAILY_POINTS", 1)
 CODE_DAILY_MINUTES = _f("CODE_DAILY_MINUTES", 5)
 CODE_MORNING_HOUR = _i("CODE_MORNING_HOUR", 8)
 CODE_EVENING_HOUR = _i("CODE_EVENING_HOUR", 20)
 # one person cannot farm the frequent codes all day
 FREQ_CODE_DAILY_LIMIT = _i("FREQ_CODE_DAILY_LIMIT", 20)
-CODE_WINNERS = _i("CODE_WINNERS", 3)
+# one code, one person: a shared code is the shape he rejected
+CODE_WINNERS = _i("CODE_WINNERS", 1)
 # a float: 0.5 means every 30 seconds, 1.5 every 90 seconds, 20 every 20 minutes
 CODE_INTERVAL_MIN = _f("CODE_INTERVAL_MIN", 0.5)
 CODE_INTERVAL_MAX = _f("CODE_INTERVAL_MAX", 0.5)

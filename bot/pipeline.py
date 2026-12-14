@@ -168,11 +168,18 @@ def render_job(job, notify):
         video = found[-1]
 
     notify("الفحص", 92)
-    measured = checks.verify(video)
-    if not measured["ok"]:
+    measured = checks.verify(video, fps=fps, shots=shots.get("shots") or [])
+    if not measured.get("ok_luma", True):
         raise RuntimeError(
             "لم يجتز الفيديو الفحص: أدنى سطوع %s (الحد 30)، %s إطاراً تحت الحد، فواصل سوداء %s"
             % (measured.get("min_luma"), measured.get("below"), measured.get("black_gaps"))
+        )
+    if not measured.get("ok_motion", True):
+        raise RuntimeError(
+            "لم يجتز الفيديو فحص الحركة: متوسط التغيّر %.2f (الحد %.2f)، لقطات ساكنة %s، الحركة لكل لقطة %s"
+            % (measured.get("motion") or 0, checks.MIN_MOTION,
+               measured.get("still_shots"),
+               ", ".join("%d:%.2f" % (s["shot"], s["motion"] or 0) for s in measured.get("shots") or []))
         )
 
     texts = [ln for ln in (proj / "script.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]

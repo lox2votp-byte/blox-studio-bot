@@ -201,21 +201,37 @@ def validity(minutes):
     return "%d دقيقة" % m
 
 
-def code_announce(code, minutes, value, username="BloxStudioBot"):
-    """His wording, HTML so the invite line reads as a quote, live code and lifetime."""
+def code_announce(codes, minutes, value=1, username="BloxStudioBot"):
+    """The giveaway message: what the code gives, once, and where to redeem it.
+
+    Takes one code or several. Several are several one-attempt codes in one message,
+    never one code shared between people: the line says how many there are and that
+    each one is for one person.
+    """
+    codes = [codes] if isinstance(codes, str) else list(codes or [])
     # «1 محاولات» is wrong Arabic: the count goes through the same agreement as everywhere
     count = "%d مـحـاولات" % int(value) if 3 <= int(value) <= 10 else None
     if count is None:
         count = {1: "مـحـاولة واحـدة", 2: "مـحـاولتـان"}.get(int(value)) or ("%d مـحـاولة" % int(value))
-    return "\n".join([
-        "كـود %s مـجـانـا @%s" % (count, username),
-        "• الكود : %s" % code,
+    headline = "كـود مـجـانـا @%s" % username
+    if len(codes) > 1:
+        headline = "كـود مـجـانـا @%s · %d رموز" % (username, len(codes))
+    lines = [headline]
+    for code in codes:
+        lines.append("• الكود : %s" % code)
+    if len(codes) > 1:
+        lines.append("• كـل رمـز يـعـطـي %s، ولـشـخـص واحـد" % count)
+    else:
+        lines.append("• هـذا الـرمـز يـعـطـي %s" % count)
+    lines += [
+        "• يُـسـتـخـدم مـرة واحـدة فـقـط",
         "• اذهـب الـى بـوت",
         "• اضـغـط اسـتـبـدال الـكـود يـتـم شـحـن مـحـاولات",
         "• صالح لمدة %s" % validity(minutes),
         "<blockquote>👇 #شـارك رابـط الدعـوة لاصـدقـائـك لـكـل شـخـص يـقـوم بـالدخـول "
         "سـتـحـصـل عـلـى مـحـاولات مـجـانـاً ❤️</blockquote>",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def code_ok(points_text, balance_text):
@@ -242,17 +258,49 @@ def code_unknown():
     return "%s لا أعرف هذا الرمز\n%s تأكد من الحروف، أو انتظر الرمز القادم" % (WARN, WAIT)
 
 
-def paid_code(code, value_text, price):
+CODE_TIERS = ((100, 10), (500, 50), (900, 90))
+# what one point buys: the film length that costs exactly one point
+FILM_SECONDS = 20
+
+
+def films_text(points):
+    """What a number of points buys, in films: one point, one 20-second film."""
+    return "%d فيلم من %d ثانية" % (int(points), FILM_SECONDS)
+
+
+def mint_menu():
+    """The owner's three values. Nothing is made until he picks one."""
     return "\n".join([
-        "%s رمز مدفوع جديد: %s" % (POINTS, code),
-        "%s القيمة: %s" % (GIFT, value_text),
-        "%s السعر: %s دولاراً" % (BALANCE, price),
+        "%s إنشاء رمز" % (POINTS,),
         "",
-        "%s رسالة جاهزة للمشتري:" % (LINK),
-        "«رمزك: %s" % code,
-        "أرسله لي في الخاص، ويُضاف %s إلى رصيدك." % value_text,
-        "الرمز لمرة واحدة فقط.»",
+        "%s اختر القيمة، ويصدر رمز واحد لمرة واحدة." % (GIFT,),
+        "%s الدفع خارج البوت، وأنت تسلّم الرمز." % (LINK,),
     ])
+
+
+def code_body(code, value_text, films_line):
+    """The facts of one code: the code itself, what it is worth, and how to use it once.
+
+    One wording for the group post and for the DM he gets, so the two can never
+    disagree about a code. Nothing here says a code was sold: he can mint one long
+    before anyone pays for it.
+    """
+    return "\n".join([
+        "<code>%s</code>" % code,
+        "",
+        "%s هذا الرمز يعطي %s، أي %s" % (GIFT, value_text, films_line),
+        "%s يُستخدم مرة واحدة فقط" % KEY,
+        "%s أرسله إلى البوت في تيليكرام، الأمر:" % RULE,
+        "/code",
+    ])
+
+
+def code_share(code, value_text, films_line, site=""):
+    """The whole message for whoever gets the code: the same words as the group."""
+    lines = ["%s رمز جديد" % POINTS, "", code_body(code, value_text, films_line), "", NAME]
+    if site:
+        lines += ["", site]
+    return "\n".join(lines)
 
 
 def identity(user_id, name=None):
@@ -273,19 +321,21 @@ def delivered_note(balance_text):
     return "%s انتهى الفيلم\n%s رصيدك: %s" % (DONE, BALANCE, balance_text)
 
 
-def buy_text(contact):
-    lines = [
-        "%s شراء محاولات" % POINTS,
+def buy_text(contact=None):
+    """«شراء محاولات» in the bot: the same three packages as the mini app page."""
+    lines = ["%s شراء محاولات" % POINTS, ""]
+    for value, price in CODE_TIERS:
+        lines.append("%s %d نقطة = %d دولار" % (POINTS, value, price))
+    lines += [
         "",
-        "%s 100 محاولة مقابل 6 دولار" % GIFT,
-        "%s الفيلم القصير يكلّف محاولة إلى 3 محاولات" % FILM,
+        "%s فيلم مدته 20 ثانية يكلّف نقطة واحدة" % FILM,
         "",
-        "%s الدفع خارج البوت" % LINK,
+        "%s الدفع خارج البوت: افتح الزر في الأسفل واختر الحزمة" % LINK,
     ]
     if contact:
-        lines.append("راسل صاحب البوت: %s" % contact)
+        lines.append("%s راسل صاحب البوت: %s" % (LINK, contact))
     else:
-        lines.append("اطلب الرمز من صاحب البوت في المجموعة.")
+        lines.append("%s اطلب الرمز من صاحب البوت في المجموعة." % LINK)
     lines.append("%s بعد الدفع يصلك رمز من خمسة حروف، ترسله لي هنا." % DONE)
     return "\n".join(lines)
 
@@ -302,20 +352,32 @@ def remote_timeout():
     return "%s لم يصل جواب من خادم الرندر\n%s جرّب مرة أخرى" % (WARN, WAIT)
 
 
-def remote_failed(error, refunded=""):
-    lines = ["%s لم يكتمل الفيديو على الخادم" % (WARN)]
-    if error:
-        lines.append(str(error)[:300])
-    if refunded:
-        lines.append("%s أعدنا إليك: %s" % (POINTS, refunded))
+def film_failed(returned=""):
+    """The one failure line a person sees: his language, no internal reason.
+
+    An operator's reason ("cancelled: old engine, would fail the gate") is for the log. A
+    person reads what happened to their attempt and what they can do, nothing else.
+    """
+    lines = ["%s لم يكتمل الفيلم في الرندر" % (WARN)]
+    if returned:
+        lines.append("%s أعدنا إليك: %s" % (POINTS, returned))
     lines.append("%s جرّب مرة أخرى" % (WAIT))
     return "\n".join(lines)
 
 
-def remote_no_result(conclusion, run_url=""):
-    """The run ended without writing a state file: say so, and how to see the run."""
+def remote_failed(error="", refunded=""):
+    """Kept for callers that hold an internal reason: it is logged, never printed."""
+    return film_failed(refunded)
+
+
+def remote_no_result(conclusion="", run_url=""):
+    """The run ended without writing a state file: say so, and how to see the run.
+
+    `conclusion` is the runner's own word for how it ended ("cancelled", "failure") and it
+    stays in the log; the person reads Arabic only.
+    """
     lines = [
-        "%s انتهى الخادم بلا تأكيد (%s)" % (WARN, conclusion or "?"),
+        "%s انتهى الخادم بلا نتيجة" % (WARN),
         "%s إن وصلك الفيلم، فلا شيء عليك" % (DONE),
         "%s وإن لم يصلك، أعد المحاولة" % (WAIT),
     ]

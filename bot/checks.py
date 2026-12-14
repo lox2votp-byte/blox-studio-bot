@@ -9,6 +9,12 @@ from pathlib import Path
 
 MIN_LUMA = 30.0
 MAX_BLACK = 0.3
+# motion: mean absolute luma difference between consecutive frames, on the source frame
+# rate, 0-255 scale. Measured on this kit: a film that is a set of held pictures scores
+# 0.81 over the whole film and 0.62 in its stillest shot; a film where the camera and the
+# figure move scores 3.02 and 2.05 in its stillest shot. The floor sits between them.
+MIN_MOTION = 1.6
+MIN_SHOT_MOTION = 1.2
 
 
 def _stderr(args):
@@ -55,16 +61,68 @@ def luma_and_black(path):
     }
 
 
-def verify(path):
+def motion(path, fps=60, shots=None):
+    """How much the picture changes from one source frame to the next.
+
+    tblend difference turns each frame into |frame - previous|; signalstats reports its
+    mean luma. The film is sampled at the render frame rate first, because the encode
+    duplicates frames to reach 60 fps and duplicated pairs would count as stillness.
+    """
+    step = max(1, int(round(fps or 60)))
+    out = _stderr(
+        [
+            "-i", path,
+            "-vf", "fps=%d,scale=136:240,tblend=all_mode=difference,signalstats,"
+                   "metadata=print:key=lavfi.signalstats.YAVG" % step,
+            "-an", "-f", "null", "-",
+        ]
+    )
+    pairs = re.findall(r"pts_time:([\d.]+)[\s\S]{0,400}?lavfi\.signalstats\.YAVG=([\d.]+)", out)
+    series = [(float(t), float(v)) for t, v in pairs]
+    values = [v for _, v in series]
+    info = {
+        "motion_fps": step,
+        "motion_frames": len(values),
+        "motion": round(sum(values) / len(values), 2) if values else None,
+        "motion_min": round(min(values), 2) if values else None,
+    }
+    per_shot = []
+    for i, span in enumerate(shots or []):
+        try:
+            a, b = float(span[0]), float(span[1])
+        except Exception:
+            continue
+        inside = [v for t, v in series if a <= t < b]
+        per_shot.append({
+            "shot": i + 1,
+            "start": round(a, 2),
+            "end": round(b, 2),
+            "motion": round(sum(inside) / len(inside), 2) if inside else None,
+            "motion_min": round(min(inside), 2) if inside else None,
+        })
+    info["shots"] = per_shot
+    weak = [s for s in per_shot if s["motion"] is not None and s["motion"] < MIN_SHOT_MOTION]
+    info["still_shots"] = [s["shot"] for s in weak]
+    return info
+
+
+def verify(path, fps=60, shots=None):
     info = probe(path)
     luma = luma_and_black(path)
     info.update(luma)
-    info["ok"] = bool(
+    info.update(motion(path, fps=fps, shots=shots))
+    info["ok_luma"] = bool(
         info.get("frames")
         and info.get("min_luma") is not None
         and info["min_luma"] >= MIN_LUMA
         and not info["black_gaps"]
     )
+    info["ok_motion"] = bool(
+        info.get("motion") is not None
+        and info["motion"] >= MIN_MOTION
+        and not info.get("still_shots")
+    )
+    info["ok"] = info["ok_luma"] and info["ok_motion"]
     return info
 
 

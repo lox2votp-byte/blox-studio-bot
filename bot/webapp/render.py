@@ -11,6 +11,7 @@ import io
 import json
 import logging
 import os
+import re
 import tarfile
 import threading
 import time
@@ -56,15 +57,32 @@ def charge(job, why=""):
     return cost
 
 
+def _still_time(name):
+    """The film time a still was rendered at, from its name: t_1.20.jpg -> 1.2."""
+    m = re.match(r"^t_(\d+(?:\.\d+)?)\.jpg$", name or "")
+    return float(m.group(1)) if m else None
+
+
 def shots_for(job):
-    """The preview stills on this disk, in order."""
+    """The preview stills on this disk, in film order.
+
+    Two names are read: the runner PUTs `job-<id>-t_<sec>.jpg`, and the older chat route
+    kept `job-<id>-shot-<n>.jpg`. Time wins, so the page shows the beats in order however
+    they arrived.
+    """
     folder = FILM_DIR
-    out = []
+    found = []
     for i in range(1, 9):
         path = folder / ("job-%04d-shot-%d.jpg" % (int(job["id"]), i))
         if path.exists():
-            out.append(str(path))
-    return out
+            found.append(((float(i), i), str(path)))
+    for path in folder.glob("job-%04d-t_*.jpg" % int(job["id"])):
+        when = _still_time(path.name.split("-", 2)[-1])
+        if when is None:
+            continue
+        found.append(((when, 100 + int(when)), str(path)))
+    found.sort(key=lambda pair: pair[0])
+    return [path for _, path in found][:8]
 
 
 def _refund(job, why):
@@ -120,9 +138,9 @@ def _prepare(job):
         back = _refund(job, "prepare failed")
         _announce_failure(job, back)
         if job.get("chat_id"):
-            text = "تعذّر تجهيز الفيلم.\n\n%s" % str(exc)[:400]
-            if back:
-                text += "\n\nأعدنا إليك %s." % points.word(back)
+            from .. import style as _style
+
+            text = _style.film_failed(points.word(back) if back else "")
             tg.send(job["chat_id"], text)
         return
     try:
@@ -168,7 +186,9 @@ def _prepare(job):
             back = _refund(job, "dispatch failed")
             _announce_failure(job, back)
             if job.get("chat_id"):
-                text = "تعذّر إرسال الفيلم إلى الخادم.\n\n%s" % str(exc)[:400]
+                from .. import style as _style
+
+                text = _style.film_failed("")
                 if back:
                     text += "\n\nأعدنا إليك %s." % points.word(back)
                 tg.send(job["chat_id"], text)
@@ -200,12 +220,15 @@ def start_film(job_id, account_id):
     job = db.job(job_id)
     if not job or str(job.get("web_account")) != str(account_id):
         return None, "لا يوجد فيلم بهذا الرقم."
-    if job["status"] not in ("webawait", "web"):
+    if job["status"] not in ("webawait", "web", "failed"):
         return None, "هذا الفيلم ليس بانتظار قرارك الآن."
-    try:
-        charge(job, "start")
-    except Exception as exc:
-        return None, str(exc)
+    if job["status"] == "failed":
+        # a film that failed can be rendered again from the same project, and the retry
+        # pays again: the failed attempt went back to the person when it failed
+        db.job_status(job_id, "webawait", step="إعادة الرندر", progress=30, error="")
+        job = db.job(job_id) or job
+    # nothing is taken from the person until this box can actually start the film: a
+    # start that cannot happen must never cost an attempt
     bot, loop = _bot_and_loop()
     if bot is None:
         return None, "الخادم غير جاهز الآن. أعد المحاولة بعد قليل."
@@ -213,6 +236,10 @@ def start_film(job_id, account_id):
     if not (proj / "config.json").exists():
         fail(job_id, "مشروع الفيلم لم يعد على القرص")
         return None, "مشروع الفيلم لم يعد على القرص."
+    try:
+        charge(job, "start")
+    except Exception as exc:
+        return None, str(exc)
     prep = {"proj": str(proj)}
     try:
         future = asyncio.run_coroutine_threadsafe(
@@ -221,7 +248,7 @@ def start_film(job_id, account_id):
     except Exception as exc:
         log.exception("web: could not start job %s", job_id)
         fail(job_id, "تعذّر بدء الرندر: %s" % exc)
-        return None, "تعذّر بدء الرندر: %s" % str(exc)[:160]
+        return None, "تعذّر بدء الرندر الآن. جرّب مرة أخرى."
     db.job_status(job_id, "webrunning", step="الرندر بدأ على الخادم", progress=40,
                   phase="remote", prep=prep)
     log.info("web: job %s started by its owner", job_id)
@@ -233,35 +260,11 @@ def back_to_edit(job_id, account_id):
     job = db.job(job_id)
     if not job or str(job.get("web_account")) != str(account_id):
         return None, "لا يوجد فيلم بهذا الرقم."
-    if job["status"] not in ("webawait", "web", "webstills"):
+    if job["status"] not in ("webawait", "web", "webstills", "failed"):
         return None, "هذا الفيلم ليس بانتظار قرارك الآن."
     db.job_status(job_id, "canceled", step="أُلغي: رجوع للتعديل")
     log.info("web: job %s went back to editing", job_id)
     return db.job(job_id), ""
-
-
-def _preview_in_chat(job, shots):
-    """The same stills in the person's chat, with the same start button.
-
-    One job, two surfaces: whoever started the film sees the same shots where he is,
-    and the button there starts the same render.
-    """
-    account = db.account(job.get("web_account"))
-    chat = (account or {}).get("chat_id") or (account or {}).get("tg_id")
-    if not chat or not shots:
-        return False
-    for path in shots[:6]:
-        try:
-            tg.send_photo(int(chat), path, "")
-        except Exception:
-            log.debug("preview photo skipped", exc_info=True)
-    tg.send(int(chat), "🎬 هذه لقطات فيلمك قبل الرندر.\n"
-                       "الرندر يستهلك محاولة واحدة عند البدء.",
-            markup={"inline_keyboard": [[
-                {"text": "ابدأ الرندر", "callback_data": "wstart:%d" % int(job["id"])},
-                {"text": "رجوع للتعديل", "callback_data": "wback:%d" % int(job["id"])},
-            ]]})
-    return True
 
 
 def _still_ok(path):
@@ -292,6 +295,41 @@ def _still_ok(path):
     return luma >= 12.0
 
 
+def save_still(job_id, name, data):
+    """A worker PUT a preview still: keep it where the film page looks for it.
+
+    `name` is the runner's own file name (t_1.20.jpg) or, from the older route, a shot
+    number. A near-black frame is refused, the same guard the chat route had, so a broken
+    still never reaches the page. Returns the path, or None when it was refused.
+    """
+    FILM_DIR.mkdir(parents=True, exist_ok=True)
+    name = str(name or "")
+    if name.isdigit():
+        stored = "job-%04d-shot-%d.jpg" % (int(job_id), int(name))
+    elif _still_time(name) is not None:
+        stored = "job-%04d-%s" % (int(job_id), name)
+    else:
+        stored = "job-%04d-shot-%s.jpg" % (int(job_id), name.replace(".jpg", "")[:40])
+    path = FILM_DIR / stored
+    if isinstance(data, (bytes, bytearray)):
+        tmp = path.with_suffix(".part")
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    else:
+        os.replace(str(data), path)
+    if not _still_ok(path):
+        log.warning("web: job %s: still %s came back empty (near-black), not shown",
+                    job_id, name)
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return None
+    log.info("web: job %s: still %s uploaded by the runner", job_id, name)
+    return str(path)
+
+
 def _pull_stills(job, file_ids):
     """Bring the runner's stills onto this disk, so the film's page can show them."""
     job_id = int(job["id"])
@@ -316,6 +354,48 @@ def _pull_stills(job, file_ids):
     return out
 
 
+def _delivered_film(job_id, state):
+    """The film the runner delivered, or None. Never a chat: the bytes are the delivery.
+
+    The runner PUTs the film and records {url, bytes, sha256} in the state file. The copy
+    on this disk is checked against that sha256; when it is missing or does not match, the
+    app asks its own worker route for the bytes (the PUT may have landed on another box).
+    """
+    import hashlib
+    import urllib.request
+
+    film = state.get("film") or {}
+    want = str(film.get("sha256") or "").lower()
+    path = FILM_DIR / ("job-%04d.mp4" % int(job_id))
+    if path.exists() and path.stat().st_size:
+        if not want or hashlib.sha256(path.read_bytes()).hexdigest() == want:
+            return str(path)
+        log.warning("web: job %s: the film on disk does not match the runner's sha256", job_id)
+    url = str(film.get("url") or "")
+    if url:
+        try:
+            req = urllib.request.Request(url, headers={"X-Worker-Key": settings.RENDER_KEY or ""})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                data = resp.read()
+            if data and (not want or hashlib.sha256(data).hexdigest() == want):
+                FILM_DIR.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".part")
+                with open(tmp, "wb") as fh:
+                    fh.write(data)
+                os.replace(tmp, path)
+                log.info("web: job %s: film pulled back from %s (%d bytes)", job_id, url, len(data))
+                return str(path)
+            log.warning("web: job %s: the film from %s did not match the sha256", job_id, url)
+        except Exception:
+            log.warning("web: job %s: could not pull the film from %s", job_id, url,
+                        exc_info=True)
+    if not state.get("site") and not film:
+        # a runner from before this build may still have sent it to a chat; the app only
+        # reads it back, it never asks for one
+        return remote.fetch_film(state.get("video_file_id"), job_id)
+    return None
+
+
 def _watch_remote():
     """Follow the runner for every dispatched site film, preview first.
 
@@ -329,17 +409,18 @@ def _watch_remote():
         column = job.get("phase") or ""
         if column == "stills":
             preview = remote.read_preview(job_id, queue="web") or {}
-            if preview.get("file_ids"):
-                shots = _pull_stills(job, preview["file_ids"])
+            state = remote.read_state(job_id, queue="web") or {}
+            on_disk = shots_for(job)
+            if state.get("phase") == "failed" and state.get("site"):
+                fail(job_id, (state.get("error") or "فشل تجهيز اللقطات")[:1500])
+                continue
+            if on_disk or preview.get("file_ids"):
+                shots = on_disk or _pull_stills(job, preview["file_ids"])
                 db.job_status(job_id, "webawait", step="راجع اللقطات", progress=30,
                               phase="preview",
                               prep={"shots": shots, "times": preview.get("times") or [],
                                     "lines": preview.get("lines") or []})
                 log.info("web: job %s: %d stills ready for review", job_id, len(shots))
-                try:
-                    _preview_in_chat(job, shots)
-                except Exception:
-                    log.debug("could not send the preview to the chat", exc_info=True)
                 continue
             run = remote.run_state(job_id, queue="web")
             if run and run[0] == "completed":
@@ -367,7 +448,7 @@ def _watch_remote():
             if not phase:
                 continue
         if phase == "awaiting":
-            shots = _pull_stills(job, state.get("stills_file_ids") or [])
+            shots = shots_for(job) or _pull_stills(job, state.get("stills_file_ids") or [])
             db.job_status(job_id, "webawait", step="راجع اللقطات", progress=30,
                           phase="preview",
                           prep={"shots": shots, "times": state.get("times") or [],
@@ -376,7 +457,7 @@ def _watch_remote():
             log.info("web: job %s: %d stills ready for review", job_id, len(shots))
             continue
         if phase == "done":
-            local = remote.fetch_film(state.get("video_file_id"), job_id)
+            local = _delivered_film(job_id, state)
             if not local:
                 log.warning("web: job %s rendered but the film did not come back", job_id)
                 fail(job_id, "اكتمل الرندر على الخادم لكن الفيلم لم يصل إلى الموقع")
@@ -546,7 +627,8 @@ def save_film(job_id, data, meta=None):
         broadcast.film(job["seconds"])
     except Exception:
         log.debug("channel post skipped", exc_info=True)
-    if job.get("chat_id"):
+    if job.get("chat_id") and not job.get("web_account"):
+        # a bot film goes to its chat; a site film stays on the site
         tg.send_video(job["chat_id"], path, _caption(job, meta))
     return path
 
@@ -555,12 +637,19 @@ def fail(job_id, error):
     job = db.job(job_id)
     if not job:
         return False
+    # the operator's reason is a log line and a column in the row, never the person's text
+    log.warning("web: job %s failed: %s", job_id, (error or "no reason given")[:400])
     db.job_finish(job_id, error=(error or "render failed")[:1500])
     back = _refund(job, "render failed")
+    if back:
+        # the attempt went back to the person, so a second try pays again instead of
+        # riding on the marker the first try left
+        from .. import store as _store
+
+        _store.set_setting("charged_%d" % int(job["id"]), "")
     _announce_failure(job, back)
     if job.get("chat_id"):
-        text = "لم يكتمل الفيلم في الرندر.\n\n%s" % (error or "")[:400]
-        if back:
-            text += "\n\nأعدنا إليك %s." % points.word(back)
-        tg.send(job["chat_id"], text)
+        from .. import style as _style
+
+        tg.send(job["chat_id"], _style.film_failed(points.word(back) if back else ""))
     return True

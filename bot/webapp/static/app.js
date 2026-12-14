@@ -25,7 +25,9 @@
       opts.body = JSON.stringify(body);
     }
     return fetch(path, opts).then(function (r) {
-      return r.json().catch(function () { return { ok: false, error: "خطأ في الجواب" }; })
+      return r.json().catch(function () {
+        return { ok: false, error: "الخادم مشغول الآن. أعد تحميل الصفحة وحاول مرة أخرى." };
+      })
         .then(function (j) { j._status = r.status; return j; });
     });
   }
@@ -299,8 +301,9 @@
       api("/api/films", { slug: picked, seconds: seconds, voice: voice }).then(function (j) {
         btn.disabled = false;
         if (j.ok) {
-          toast("أُرسل الطلب. سيظهر الفيلم في «فيديوهاتك».", true);
-          setTimeout(function () { window.location.href = "/videos"; }, 900);
+          toast("أُرسل الطلب. نجهّز اللقطات الآن.", true);
+          var next = j.job ? "/film/" + j.job : "/videos";
+          setTimeout(function () { window.location.href = next; }, 700);
         } else {
           toast(j.error || "تعذّر الإرسال.");
         }
@@ -632,13 +635,23 @@
         $("filmHint").hidden = f.status !== "webawait";
       }
       var actions = $("filmActions");
-      actions.hidden = !f.can_start;
+      var startBtn = $("startBtn");
+      var preparing = f.status === "webprep" || f.status === "webstills";
+      /* the row is up while the stills are being drawn, with the button visibly off and
+         a line that says why, so nobody presses a button that cannot work yet */
+      actions.hidden = !(f.can_start || preparing);
       if (f.can_start) {
+        startBtn.disabled = false;
+        startBtn.textContent = f.status === "failed" ? "إعادة الرندر" : "ابدأ الرندر";
         $("filmCost").textContent = "الرندر يستهلك " + f.cost_text +
           " · رصيدك: " + f.balance_text;
+      } else if (preparing) {
+        startBtn.disabled = true;
+        startBtn.textContent = "ابدأ الرندر";
+        $("filmCost").textContent =
+          "نرسم اللقطات من المشهد نفسه، ويصبح الزر جاهزًا عند ظهورها.";
       } else {
-        $("filmCost").textContent = f.status === "webstills" ?
-          "نرسم اللقطات من المشهد نفسه، ثم تظهر هنا." : "";
+        $("filmCost").textContent = "";
       }
       if (f.video) {
         var v = $("filmVideo");

@@ -27,14 +27,20 @@ def copy_keyboard(code):
                                style="success")]])
 
 
-def group_keyboard(code, username="BloxStudioBot"):
-    """Green copy first in the row (Telegram requires it there), blue join beside it."""
+def group_keyboard(codes, username="BloxStudioBot"):
+    """One copy button per code, then the way into the bot.
+
+    Green copy first in its row (Telegram requires it there). The button label is the
+    code itself, so a person can read it without tapping and copy it with one tap.
+    """
     from telegram import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("نسخ", copy_text=CopyTextButton(text=code), style="success"),
-        InlineKeyboardButton("دخول البوت", url="https://t.me/%s" % username, style="primary"),
-    ]])
+    codes = [codes] if isinstance(codes, str) else list(codes or [])
+    rows = [[InlineKeyboardButton(code, copy_text=CopyTextButton(text=code), style="success")]
+            for code in codes]
+    rows.append([InlineKeyboardButton("دخول البوت", url="https://t.me/%s" % username,
+                                      style="primary")])
+    return InlineKeyboardMarkup(rows)
 
 
 def new_code():
@@ -67,17 +73,27 @@ def mint(points_value=None, minted_by=None, kind="paid"):
     try:
         from . import broadcast
 
-        broadcast.paid_code(value)
+        broadcast.code_minted(code, "%d نقطة" % value, style.films_text(value))
     except Exception:
         log.debug("channel post skipped", exc_info=True)
     return code, value
 
 
 def create(chat_id, kind="frequent"):
+    """One giveaway code: one attempt, one person, single use.
+
+    His rule for a code that goes to the group: it is worth one attempt and belongs to
+    one person. CODE_WINNERS cannot bring sharing back, and a configured value above one
+    is ignored here, because a code worth several attempts in the group is the shape he
+    rejected. The paid tiers are minted by `mint`, not by this.
+    """
     code = new_code()
     minutes = config.CODE_DAILY_MINUTES if kind == "daily" else config.CODE_MINUTES
     value = config.CODE_DAILY_POINTS if kind == "daily" else config.CODE_POINTS
-    store.code_create(code, chat_id, int(minutes * 60), value, config.CODE_WINNERS, kind=kind)
+    if int(value) != 1 or int(config.CODE_WINNERS) != 1:
+        log.warning("group codes are one attempt for one person: CODE_POINTS/CODE_WINNERS "
+                    "(%s/%s) are ignored", value, config.CODE_WINNERS)
+    store.code_create(code, chat_id, int(minutes * 60), 1, 1, kind=kind)
     return code
 
 
@@ -116,28 +132,32 @@ async def _expire(bot, chat_id, message_id, seconds):
     await hygiene.drop(bot, chat_id, message_id)
 
 
-async def announce(bot, kind="frequent"):
-    """Post one code. True only when Telegram accepted it."""
+async def announce(bot, kind="frequent", count=1):
+    """Post one message carrying one or more giveaway codes. True only when sent.
+
+    Several codes are several one-attempt codes in one message, never one code shared
+    between people: each carries one attempt and belongs to one person.
+    """
     gid = group_id()
     if not gid:
         return False
-    code = create(gid, kind)
+    count = max(1, int(count or 1))
+    made = [create(gid, kind) for _ in range(count)]
     minutes = config.CODE_DAILY_MINUTES if kind == "daily" else config.CODE_MINUTES
-    value = config.CODE_DAILY_POINTS if kind == "daily" else config.CODE_POINTS
+    username = store.get_setting("bot_username") or "BloxStudioBot"
     try:
         msg = await bot.send_message(
             chat_id=gid,
-            text=style.code_announce(code, minutes, value,
-                                     store.get_setting("bot_username") or "BloxStudioBot"),
+            text=style.code_announce(made, minutes, 1, username),
             parse_mode="HTML",
-            reply_markup=group_keyboard(code, store.get_setting("bot_username") or "BloxStudioBot"),
+            reply_markup=group_keyboard(made, username),
         )
         store.set_setting("last_%s_code_at" % kind, time.time())
-        log.info("%s code posted in %s", kind, gid)
+        log.info("%s code posted in %s (%d code(s))", kind, gid, len(made))
         try:
             from . import broadcast
 
-            broadcast.new_code(value, minutes, kind)
+            broadcast.new_code(1, minutes, kind)
         except Exception:
             log.debug("channel post skipped", exc_info=True)
         asyncio.create_task(_expire(bot, gid, msg.message_id, int(minutes * 60)))

@@ -1,6 +1,7 @@
 """The pages. Plain HTML, no build step, no framework: one file, Arabic, RTL."""
 import html
 import json
+from urllib.parse import quote
 
 from .. import config
 from . import settings
@@ -68,6 +69,11 @@ EM_ICON = ("<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" 
            "rx=\"2.5\"/><path d=\"m3 6.5 9 6.5 9-6.5\"/></svg>")
 
 
+def _mailto(email):
+    """The mail link, with a subject that says what the message is about."""
+    return "mailto:%s?subject=%s" % (email, quote("شراء محاولات · %s" % NAME, safe=""))
+
+
 def contact_block(title="هل ترغب في شراء محاولات؟", note=None):
     wa = "".join(ch for ch in settings.CONTACT_WHATSAPP if ch.isdigit())
     note = note or ("الدفع خارج الموقع. تواصل مع صاحب %s، وبعد الدفع يصلك رمز "
@@ -80,11 +86,11 @@ def contact_block(title="هل ترغب في شراء محاولات؟", note=Non
         "<span class=\"ic\">%s</span><span>تيليكرام <b dir=\"ltr\">@%s</b></span></a>"
         "<a class=\"wa\" href=\"https://wa.me/%s\" target=\"_blank\" rel=\"noopener\">"
         "<span class=\"ic\">%s</span><span>واتساب <b>%s</b></span></a>"
-        "<a class=\"em\" href=\"mailto:%s\">"
+        "<a class=\"em\" href=\"%s\">"
         "<span class=\"ic\">%s</span><span>%s</span></a>"
         "</div></div>"
         % (esc(title), esc(note), esc(settings.CONTACT_TG), TG_ICON, esc(settings.CONTACT_TG),
-           esc(wa), WA_ICON, esc(settings.CONTACT_WHATSAPP_DISPLAY), esc(settings.CONTACT_EMAIL),
+           esc(wa), WA_ICON, esc(settings.CONTACT_WHATSAPP_DISPLAY), esc(_mailto(settings.CONTACT_EMAIL)),
            EM_ICON, esc(settings.CONTACT_EMAIL))
     )
 
@@ -457,6 +463,90 @@ def film_page(account, job, title):
         "</div>",
     ]
     return _page("الفيلم", "film", name, cards, {"job": int(job["id"])})
+
+
+SHOP_JS = """
+<script>
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.initData) { return; }
+  try { tg.ready(); tg.expand(); } catch (e) {}
+  var box = document.getElementById("shopMe");
+  if (!box) { return; }
+  fetch("/api/shop/me", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({initData: tg.initData})
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !d.ok) { return; }
+    document.getElementById("shopBalance").textContent =
+      d.unlimited ? "غير محدود" : (d.balance + " نقطة");
+    if (d.site_text) {
+      var line = document.getElementById("shopSite");
+      line.textContent = d.site_text;
+      line.hidden = false;
+    }
+    box.hidden = false;
+  }).catch(function () {});
+})();
+</script>
+"""
+
+
+def shop_page():
+    """«شراء محاولات»: the mini app page. Public, no account, no payment.
+
+    It shows the three packages, what each buys in films, how to buy, and the three
+    ways to reach the owner. A balance appears only when Telegram signs the person's
+    identity, so the same page in a plain browser is complete without it.
+    """
+    from . import shop as _shop
+
+    packs = []
+    for amount, price in _shop.PACKAGES:
+        packs.append(
+            '<div class="pack">'
+            '<div class="row"><b class="pts">%d نقطة</b><b class="usd">%d دولار</b></div>'
+            '<div class="films">%d نقطة تعني %d فيلم من %d ثانية</div>'
+            "</div>" % (amount, price, amount, _shop.films(amount), _shop.FILM_SECONDS))
+    steps = [
+        "اختر الحزمة التي تريدها من الأعلى.",
+        "راسل صاحب %s من إحدى الوسائل في الأسفل، واذكر الحزمة." % NAME,
+        "ادفع المبلغ بالطريقة التي يتفق عليها معك.",
+        "بعد الدفع يصلك رمز من خمسة أحرف.",
+        "أرسل الرمز إلى البوت في تيليكرام بالأمر "
+        "<span class=\"ltr\">/code</span>، وتُضاف النقاط إلى رصيدك في البوت.",
+    ]
+    cards = [
+        "<div class=\"card\" id=\"shopMe\" hidden>"
+        "<div class=\"small muted\">رصيدك في البوت</div>"
+        "<div class=\"big\" id=\"shopBalance\">—</div>"
+        "<div class=\"small muted\" id=\"shopSite\" hidden></div>"
+        "</div>",
+        "<div class=\"card\">",
+        "<h2>الحزم</h2>",
+        "<p>النقاط هي عملة الأفلام: فيلم مدته %d ثانية يكلّف نقطة واحدة. "
+        "الحزم ثلاث، بلا خصم ولا حزمة رابعة.</p>" % _shop.FILM_SECONDS,
+        '<div class="packs">' + "".join(packs) + "</div>",
+        "</div>",
+        "<div class=\"card\">",
+        "<h2>كيف تشتري</h2>",
+        '<ol class="steps">' + "".join('<li><span class="t">%s</span></li>' % step
+                                          for step in steps) + "</ol>",
+        "</div>",
+        contact_block("تواصل مع صاحب %s" % NAME,
+                      "الدفع يجري بالاتفاق معه خارج هذه الصفحة. "
+                      "لا يُطلب منك أي دفع على الموقع، ولا تُفتح هنا أي حزمة: "
+                      "النقاط تُضاف إلى رصيدك بعد إدخال الرمز في البوت."),
+    ]
+    body = [_brand()] + cards + [
+        _foot(),
+        "</div>",
+        '<script src="https://telegram.org/js/telegram-web-app.js"></script>',
+        SHOP_JS,
+        "</body></html>",
+    ]
+    return _head("شراء محاولات · " + NAME) + "".join(body)
 
 
 def buy_page(account):
