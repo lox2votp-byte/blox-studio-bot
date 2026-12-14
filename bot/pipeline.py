@@ -169,6 +169,13 @@ def render_job(job, notify):
         video = found[-1]
 
     notify("الفحص", 92)
+    # shots.json is written by the render itself, so the copy read before the build is empty
+    # on a fresh film: the per-shot floor then silently never applies and the failure cannot
+    # name a single shot. Re-read it here, where it exists.
+    try:
+        shots = json.loads((proj / "shots.json").read_text(encoding="utf-8")) or shots
+    except (OSError, ValueError):
+        pass
     measured = checks.verify(video, fps=fps, shots=shots.get("shots") or [])
     if not measured.get("ok_luma", True):
         raise RuntimeError(
@@ -176,11 +183,17 @@ def render_job(job, notify):
             % (measured.get("min_luma"), measured.get("below"), measured.get("black_gaps"))
         )
     if not measured.get("ok_motion", True):
+        per_shot = measured.get("shots") or []
+        if per_shot:
+            detail = "لقطات ساكنة %s، الحركة لكل لقطة %s" % (
+                measured.get("still_shots"),
+                ", ".join("%d:%.2f" % (s["shot"], s["motion"] or 0) for s in per_shot))
+        else:
+            # a gate that cannot name what it refused costs another render to understand
+            detail = "لا توجد قائمة لقطات"
         raise RuntimeError(
-            "لم يجتز الفيديو فحص الحركة: متوسط التغيّر %.2f (الحد %.2f)، لقطات ساكنة %s، الحركة لكل لقطة %s"
-            % (measured.get("motion") or 0, checks.MIN_MOTION,
-               measured.get("still_shots"),
-               ", ".join("%d:%.2f" % (s["shot"], s["motion"] or 0) for s in measured.get("shots") or []))
+            "لم يجتز الفيديو فحص الحركة: متوسط التغيّر %.2f (الحد %.2f)، %s"
+            % (measured.get("motion") or 0, checks.MIN_MOTION, detail)
         )
 
     texts = [ln for ln in (proj / "script.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
