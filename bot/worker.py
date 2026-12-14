@@ -91,8 +91,14 @@ class Worker:
                 times = (_json.loads(job["prep"]) or {}).get("times") or []
             except Exception:
                 times = []
+        if not proj:
+            # the row was read before this run recorded its folder, so the dict can be
+            # stale; the folder is the same one _run just made, never nothing
+            proj = str(config.WORK_DIR / ("job-%04d-%s" % (job["id"], job["idea"])))
+            log.info("job %s: no project in the job dict, using %s", job["id"], proj)
         hand = dict(job)
         hand["times"] = times
+        hand["out_dir"] = proj
         try:
             await remote.start(self.bot, hand, proj, mode)
         except Exception as exc:
@@ -189,7 +195,7 @@ class Worker:
                     if is_stock:
                         # nobody approves a stock film: one run, film mode, no gate
                         log.info("stock: job %s goes straight to the film", job["id"])
-                        await self._send_remote(job, "film")
+                        await self._send_remote(job, "film", prep)
                     else:
                         await self._send_remote(job, "stills", prep)
                     self.current = None

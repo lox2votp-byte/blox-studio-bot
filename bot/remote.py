@@ -135,6 +135,10 @@ def job_payload(job, mode):
 
 def write_job_file(proj, payload):
     """Put job.json inside the project dir, so packing it is enough."""
+    if not proj:
+        raise RuntimeError(
+            "the job has no project directory: it was dispatched before its folder was "
+            "recorded, so there is nothing to pack")
     proj = Path(proj)
     proj.mkdir(parents=True, exist_ok=True)
     path = proj / JOB_FILE

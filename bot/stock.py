@@ -164,6 +164,13 @@ def replenish():
         return 0
     job_id = store.enqueue(chat, chat, idea, seconds, voice=config.STOCK_VOICE or None)
     store.set_setting("stock_job_%d" % job_id, "1")
+    # the folder the normal path records when it starts: a stock job is dispatched with it
+    out_dir = config.WORK_DIR / ("job-%04d-%s" % (job_id, idea))
+    try:
+        with store._db() as conn:
+            conn.execute("UPDATE jobs SET out_dir=? WHERE id=?", (str(out_dir), int(job_id)))
+    except Exception:
+        log.warning("stock: could not record the project dir for job %s", job_id, exc_info=True)
     log.info("stock: queued job %s (%s, %ss) to refill", job_id, idea, seconds)
     return job_id
 

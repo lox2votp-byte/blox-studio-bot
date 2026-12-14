@@ -349,6 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             got = self.headers.get("X-Render-Key") or ""
             if not hmac.compare_digest(got, settings.RENDER_KEY):
                 # 401, not 403: the runner reads this as "key missing or wrong"
+                # JSON on purpose: the runner reads JSON as the app's own refusal, and an
+                # HTML page as a proxy in front of the app
                 return self._json({"ok": False, "error": "bad render key"}, 401)
             job = db.job(job_id)
             if not job:

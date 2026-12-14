@@ -46,6 +46,10 @@ async def download(bot, file_id, dest):
 
 PROJECT_KEY_HEADER = "X-Render-Key"
 GZIP_MAGIC = b"\x1f\x8b"
+# Cloudflare in front of the app answers a bare urllib request with an HTML block page,
+# before the app ever sees the key. A browser-shaped request reaches the app.
+PROJECT_USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/122.0 Safari/537.36 BLOX-STUDIO-render/1.0")
 
 
 class ProjectError(RuntimeError):
@@ -67,9 +71,13 @@ def fetch_project(url, dest, key="", header=PROJECT_KEY_HEADER, max_mb=300, time
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, method="GET")
+    req.add_header("User-Agent", PROJECT_USER_AGENT)
+    req.add_header("Accept", "application/gzip, application/x-gzip, application/octet-stream, */*")
+    # no gzip transfer encoding: the body is already a gzip tarball, and urllib does not
+    # decompress what it receives
+    req.add_header("Accept-Encoding", "identity")
     if key:
         req.add_header(header, key)
-    req.add_header("Accept", "application/gzip, application/x-gzip, application/octet-stream, */*")
     limit = max(1, int(max_mb)) * 1024 * 1024
     written = 0
     try:
@@ -90,11 +98,19 @@ def fetch_project(url, dest, key="", header=PROJECT_KEY_HEADER, max_mb=300, time
             head = _printable(exc.read(400))
         except Exception:
             head = ""
-        why = {401: "the render key is missing or wrong",
-               403: "the render key was refused",
-               404: "no project is stored under that id",
-               500: "the app failed while packing the project"}.get(
-                   exc.code, "the app refused the download")
+        ctype = ((exc.headers or {}).get("Content-Type") or "").split(";")[0].strip().lower()
+        html = head.startswith("<") or "html" in ctype
+        if html:
+            # the app answers JSON, so HTML never came from it: something in front
+            # refused the request before the key was ever looked at
+            why = ("blocked before the app (an HTML page came back, not the app's JSON - a "
+                   "proxy or Cloudflare in front of it refused the request)")
+        else:
+            why = {401: "the render key is missing or wrong",
+                   403: "the render key was refused",
+                   404: "no project is stored under that id",
+                   500: "the app failed while packing the project"}.get(
+                       exc.code, "the app refused the download")
         raise ProjectError("project download failed: HTTP %s, %s%s" % (
             exc.code, why, (" [%s]" % head) if head else ""))
     except urllib.error.URLError as exc:
