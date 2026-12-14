@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">BLOX STUDIO</string>
+    <string name="offline_title">تعذّر الاتصال</string>
+    <string name="offline_body">تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="go_home">الصفحة الرئيسية</string>
+    <string name="downloading">جاري تنزيل الفيلم…</string>
+    <string name="download_saved">تم حفظ الفيلم في مجلد التنزيلات</string>
+    <string name="download_failed">تعذّر تنزيل الفيلم</string>
+    <string name="no_video_app">لا يوجد تطبيق لتشغيل الفيديو</string>
+</resources>
