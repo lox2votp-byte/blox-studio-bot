@@ -57,14 +57,6 @@ on:
         description: "preview: how many shots to show"
         required: false
         default: "0"
-      idea:
-        description: "only when the project carries no job.json: the idea slug"
-        required: false
-        default: ""
-      seconds:
-        description: "only when the project carries no job.json: the duration"
-        required: false
-        default: "0"
 
 permissions:
   contents: write        # to write state/job-<id>.json on the render-state branch
