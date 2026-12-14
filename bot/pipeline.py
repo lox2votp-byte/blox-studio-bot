@@ -187,7 +187,9 @@ def render_job(job, notify):
         if per_shot:
             detail = "لقطات ساكنة %s، الحركة لكل لقطة %s" % (
                 measured.get("still_shots"),
-                ", ".join("%d:%.2f" % (s["shot"], s["motion"] or 0) for s in per_shot))
+                ", ".join("%d raw %.2f norm %.2f luma %.0f" % (
+                    s["shot"], s["motion"] or 0, s.get("motion_norm") or 0, s.get("luma") or 0)
+                    for s in per_shot))
         else:
             # a gate that cannot name what it refused costs another render to understand
             detail = "لا توجد قائمة لقطات"
@@ -199,12 +201,20 @@ def render_job(job, notify):
 
     # the ruler, in the log, on every film: half of a long afternoon went on a number that
     # looked like a property of the film when it was a property of the sampler
-    log.info("gate: motion %.2f over %d samples at %d fps (film %s fps), floor %.2f, "
-             "stillest shot %s of %d",
-             measured.get("motion") or 0, measured.get("motion_frames") or 0,
+    log.info("gate: motion %.2f norm %.2f luma %.1f over %d samples at %d fps (film %s fps), "
+             "floor %.2f, stillest shot %s of %d",
+             measured.get("motion") or 0, measured.get("motion_norm") or 0,
+             measured.get("luma") or 0, measured.get("motion_frames") or 0,
              measured.get("motion_fps") or 0, measured.get("film_fps") or "?",
              checks.MIN_MOTION, measured.get("motion_min"),
              len(measured.get("shots") or []))
+    # every shot, three numbers: raw motion (the one the floor judges), the same motion
+    # normalised to full contrast, and the shot's mean luma, so a still shot and a dark
+    # shot can be told apart without another render
+    for shot in measured.get("shots") or []:
+        log.info("gate: shot %d %.2fs-%.2fs motion %.2f norm %.2f luma %.1f",
+                 shot["shot"], shot.get("start") or 0, shot.get("end") or 0,
+                 shot.get("motion") or 0, shot.get("motion_norm") or 0, shot.get("luma") or 0)
 
     texts = [ln for ln in (proj / "script.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
     seconds_real = measured.get("seconds") or end

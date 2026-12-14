@@ -65,6 +65,26 @@ def luma_and_black(path):
     }
 
 
+MIN_SPREAD = 8.0
+
+
+def _samples(path, chain):
+    """One ffmpeg pass, as [(pts_time, {YAVG, YMIN, YMAX})] at the pinned rate."""
+    out = _stderr(["-i", path, "-vf", chain, "-an", "-f", "null", "-"])
+    samples = []
+    for block in re.split(r"(?=frame:\d+\s+pts:)", out):
+        head = re.match(r"frame:\d+\s+pts:-?\d+\s+pts_time:(-?[\d.]+)", block)
+        if not head:
+            continue
+        values = {}
+        for key in ("YAVG", "YMIN", "YMAX"):
+            found = re.search(r"lavfi\.signalstats\.%s=([\d.]+)" % key, block)
+            if found:
+                values[key] = float(found.group(1))
+        samples.append((float(head.group(1)), values))
+    return samples
+
+
 def motion(path, fps=None, shots=None):
     """How much the picture changes from one sample to the next, at a fixed 20 a second.
 
@@ -74,25 +94,43 @@ def motion(path, fps=None, shots=None):
     20, and sampling a 60 fps film at 60 made every real film score about a third of its
     true motion and fail a floor it never should have met. `fps` is only recorded, never
     used to pick the sampling rate.
+
+    The raw difference also shrinks with the picture's contrast, because it is a
+    difference of luma: a dark close-up that moves scores lower than the same movement in
+    daylight, and the gate cannot tell that apart from a shot where nothing moves. So each
+    difference is paired with the luma and the luma range of the frame it came from, and
+    the same difference is also reported normalised to a full 0-255 spread. Normalising a
+    frame to a fixed mean and spread multiplies its differences by 255/spread (the mean
+    cancels out of a difference), so the normalised number is what the movement would score
+    at full contrast. Both are recorded; the floors below apply to the raw number only,
+    until a film has been read with both side by side.
     """
     step = max(1, int(MOTION_FPS))
-    out = _stderr(
-        [
-            "-i", path,
-            "-vf", "fps=%d,scale=136:240,tblend=all_mode=difference,signalstats,"
-                   "metadata=print:key=lavfi.signalstats.YAVG" % step,
-            "-an", "-f", "null", "-",
-        ]
-    )
-    pairs = re.findall(r"pts_time:([\d.]+)[\s\S]{0,400}?lavfi\.signalstats\.YAVG=([\d.]+)", out)
-    series = [(float(t), float(v)) for t, v in pairs]
-    values = [v for _, v in series]
+    rate = "fps=%d,scale=136:240" % step
+    differenced = _samples(path, rate + ",tblend=all_mode=difference,signalstats,metadata=print")
+    source = _samples(path, rate + ",signalstats,metadata=print")
+    frame_stats = {round(t, 2): d for t, d in source}
+    series = []
+    for t, values in differenced:
+        raw = values.get("YAVG")
+        if raw is None:
+            continue
+        frame = frame_stats.get(round(t, 2)) or {}
+        low, high = frame.get("YMIN"), frame.get("YMAX")
+        spread = (high - low) if (low is not None and high is not None) else 255.0
+        series.append((t, raw, raw * 255.0 / max(spread, MIN_SPREAD), frame.get("YAVG")))
+    values = [raw for _, raw, _, _ in series]
+    norms = [norm for _, _, norm, _ in series]
+    lumas = [d["YAVG"] for _, d in source if "YAVG" in d]
     info = {
         "motion_fps": step,
         "film_fps": int(fps) if fps else None,
         "motion_frames": len(values),
         "motion": round(sum(values) / len(values), 2) if values else None,
         "motion_min": round(min(values), 2) if values else None,
+        "motion_norm": round(sum(norms) / len(norms), 2) if norms else None,
+        "motion_norm_min": round(min(norms), 2) if norms else None,
+        "luma": round(sum(lumas) / len(lumas), 1) if lumas else None,
     }
     per_shot = []
     for i, span in enumerate(shots or []):
@@ -100,13 +138,16 @@ def motion(path, fps=None, shots=None):
             a, b = float(span[0]), float(span[1])
         except Exception:
             continue
-        inside = [v for t, v in series if a <= t < b]
+        inside = [(raw, norm) for t, raw, norm, _ in series if a <= t < b]
+        shot_lumas = [d["YAVG"] for t, d in source if a <= t < b and "YAVG" in d]
         per_shot.append({
             "shot": i + 1,
             "start": round(a, 2),
             "end": round(b, 2),
-            "motion": round(sum(inside) / len(inside), 2) if inside else None,
-            "motion_min": round(min(inside), 2) if inside else None,
+            "motion": round(sum(r for r, _ in inside) / len(inside), 2) if inside else None,
+            "motion_min": round(min(r for r, _ in inside), 2) if inside else None,
+            "motion_norm": round(sum(n for _, n in inside) / len(inside), 2) if inside else None,
+            "luma": round(sum(shot_lumas) / len(shot_lumas), 1) if shot_lumas else None,
         })
     info["shots"] = per_shot
     weak = [s for s in per_shot if s["motion"] is not None and s["motion"] < MIN_SHOT_MOTION]
