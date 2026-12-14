@@ -1,5 +1,27 @@
 {
- "phase": "failed",
- "error": "لم يجتز الفيديو الفحص: أدنى سطوع 15.02 (الحد 30)، 80 إطاراً تحت الحد، فواصل سوداء [[3.3, 3.6], [6.13, 6.43], [9.97, 10.27], [13.65, 13.95]]",
- "at": 1797214169.833445
+ "phase": "done",
+ "video": "/tmp/render-gwkq14ah/job-0020-almanara/job-0020-almanara.mp4",
+ "video_file_id": "BAACAgQAAxkDAAIBYWsfXSdDnwABIi6JFmll6qei3a2uMgACmSUAAvz4-VDAKxeDUBR3fD0E",
+ "sheet": "/tmp/render-gwkq14ah/job-0020-almanara/check/final.jpg",
+ "meta": {
+  "title": "المنارة — في الميناء منارة لم تنطفئ قط",
+  "description": "حارسها لم يُرَ يوماً. صعد بطلنا ليشكره، فوجد من ينتظر أن يُشعلها من جديد. فيلم قصير 19 ثانية داخل ميناء ليلي، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": "#المنارة #قصص_قصيرة #رعب_ليلي #3D #shorts",
+  "measured": {
+   "seconds": 19.37,
+   "width": 1080,
+   "height": 1920,
+   "mb": 3.38,
+   "frames": 1162,
+   "min_luma": 35.42,
+   "below": 0,
+   "black_gaps": [],
+   "ok": true
+  },
+  "fps": 60,
+  "beats": 5,
+  "engine": "edge",
+  "voice": "ar-AE-FatimaNeural"
+ },
+ "at": 1797217576.2965493
 }
