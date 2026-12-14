@@ -194,6 +194,10 @@ def put_bytes(url, data, key="", header=SITE_KEY_HEADER, content_type="applicati
     req = urllib.request.Request(url, data=data, method="PUT")
     req.add_header("Content-Type", content_type)
     req.add_header("Content-Length", str(len(data)))
+    # the same edge that answers a bare GET with a block page answers a bare PUT with
+    # error 1010, and the film is lost after the whole render: the upload has to look
+    # like a browser too
+    req.add_header("User-Agent", PROJECT_USER_AGENT)
     if key:
         req.add_header(header, key)
     try:
