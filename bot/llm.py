@@ -8,6 +8,8 @@ on the API.
 import json
 import re
 import logging
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -95,11 +97,12 @@ def last_provider():
     return LAST["provider"], LAST["model"]
 
 
-def _chat(messages, max_tokens=900, temperature=0.8):
+def _chat(messages, max_tokens=900, temperature=0.8, timeout=None):
     """The first provider that answers serves. A 429 moves on instead of retrying.
 
-    Gemini goes first when its key is there; OpenRouter is the fallback that keeps the
-    film moving while Gemini is throttled. Which one served is written to the log.
+    Groq goes first when its key is there, then OpenRouter, then Gemini. Which one
+    served is written to the log. `timeout` caps each provider's own call, so a caller
+    with a wall-clock budget passes what it can afford instead of the defaults.
     """
     chain = providers()
     if not chain:
@@ -108,11 +111,11 @@ def _chat(messages, max_tokens=900, temperature=0.8):
     for name, model in chain:
         try:
             if name == "groq":
-                text = _groq_chat(messages, max_tokens, temperature)
+                text = _groq_chat(messages, max_tokens, temperature, timeout)
             elif name == "gemini":
-                text = _gemini_chat(messages, max_tokens, temperature)
+                text = _gemini_chat(messages, max_tokens, temperature, timeout)
             else:
-                text = _openrouter_chat(messages, max_tokens, temperature)
+                text = _openrouter_chat(messages, max_tokens, temperature, timeout)
             LAST["provider"], LAST["model"] = name, model
             log.info("llm: served by %s (%s)", name, model)
             return text
@@ -123,7 +126,7 @@ def _chat(messages, max_tokens=900, temperature=0.8):
     raise RuntimeError("تعذّر توليد النص: " + "؛ ".join(reasons))
 
 
-def _gemini_chat(messages, max_tokens, temperature):
+def _gemini_chat(messages, max_tokens, temperature, timeout=None):
     """One Gemini text call. A 429 is final for this provider, not something to retry."""
     prompt = "\n\n".join(str(m.get("content") or "") for m in messages if m.get("content"))
     body = json.dumps({
@@ -136,7 +139,7 @@ def _gemini_chat(messages, max_tokens, temperature):
     req.add_header("Content-Type", "application/json")
     req.add_header("x-goog-api-key", config.GEMINI_API_KEY)
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=float(timeout or 8)) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:200].decode("utf-8", "replace")
@@ -151,7 +154,7 @@ def _gemini_chat(messages, max_tokens, temperature):
     return text.strip()
 
 
-def _groq_chat(messages, max_tokens=900, temperature=0.8):
+def _groq_chat(messages, max_tokens=900, temperature=0.8, timeout=None):
     """One Groq call, OpenAI-compatible. Asks for JSON first, retries plain if refused.
 
     Groq's models differ in whether they accept response_format, so a 400 that names it
@@ -174,7 +177,7 @@ def _groq_chat(messages, max_tokens=900, temperature=0.8):
                      "Accept": "application/json",
                      "User-Agent": UA},
         )
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=float(timeout or 8)) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     try:
@@ -209,7 +212,7 @@ def _groq_chat(messages, max_tokens=900, temperature=0.8):
     return str(text).strip()
 
 
-def _openrouter_chat(messages, max_tokens=900, temperature=0.8):
+def _openrouter_chat(messages, max_tokens=900, temperature=0.8, timeout=None):
     body = json.dumps({
         "model": config.OPENROUTER_MODEL,
         "messages": messages,
@@ -228,7 +231,7 @@ def _openrouter_chat(messages, max_tokens=900, temperature=0.8):
             "User-Agent": UA,
         },
     )
-    with urllib.request.urlopen(req, timeout=8) as resp:
+    with urllib.request.urlopen(req, timeout=float(timeout or 8)) as resp:
         payload = json.loads(resp.read().decode("utf-8"))
     usage = payload.get("usage") or {}
     log.info(
@@ -373,3 +376,196 @@ def write_meta(idea, lines):
     except Exception as exc:
         log.warning("openrouter meta failed: %s", exc)
         return None
+
+
+# ---------------------------------------------------------------- ideas for one word
+
+_IDEA_PROMPT = (
+    "أنت كاتب أفلام رعب قصيرة عمودية بالعربية الفصحى لاستوديو BLOX STUDIO.\n"
+    "الزائر كتب: «%s»\n\n"
+    "هذه أفكار الاستوديو الجاهزة، وكل واحدة منها مكان حقيقي في محرك الرندر:\n%s\n\n"
+    "اختر %d منها فقط، وأعد كتابة عنوانها وملخصها بحيث تكون مستوحاة من كلمة الزائر، "
+    "مع البقاء في مكان الفكرة نفسه و على قاعدتها.\n"
+    "العنوان: من ثلاث إلى خمس كلمات، بلا مبالغة.\n"
+    "الملخص: جملتان بالفصحى، المكان ثم القاعدة ثم ما يحدث، بلا أسماء أعلام، "
+    "وبلا مكان أو علامة غير مذكورة في اللائحة.\n"
+    "أعد JSON فقط بالشكل: "
+    "{\"ideas\": [{\"slug\": \"...\", \"title\": \"...\", \"blurb\": \"...\"}]}"
+)
+
+
+def _idea_pool():
+    """The catalog, imported here so this module keeps its single dependency on config."""
+    from . import ideas as _ideas
+
+    return _ideas.catalog()
+
+
+def _idea_rows(pool):
+    rows = []
+    for idea in pool:
+        rows.append("- %s: %s — %s · %s" % (
+            idea["slug"], idea.get("title", ""), idea.get("place", ""),
+            (idea.get("blurb") or idea.get("rule") or "").strip()))
+    return "\n".join(rows)
+
+
+_FENCE = re.compile(r"```(?:json|JSON)?\s*(.+?)```", re.S)
+
+
+def _objects(text):
+    """Every top-level {...} in a reply, braces balanced and strings respected."""
+    out, depth, start, in_str, esc = [], 0, -1, False, False
+    for i, ch in enumerate(text):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0 and start >= 0:
+                out.append(text[start:i + 1])
+                start = -1
+    return out
+
+
+def _json_any(text):
+    """The JSON in a reply even when it is fenced or wrapped in a sentence.
+
+    The free OpenRouter model answers in prose around its JSON, and often inside a
+    code fence. "no JSON object in the reply" threw that away and lost a usable
+    answer, so a fenced block is read first, then every balanced object in order.
+    """
+    raw = str(text or "")
+    for match in _FENCE.finditer(raw):
+        try:
+            return json.loads(match.group(1).strip())
+        except Exception:
+            continue
+    for candidate in _objects(raw):
+        try:
+            return json.loads(candidate)
+        except Exception:
+            try:
+                return _json_block(candidate)
+            except Exception:
+                continue
+    return _json_block(raw)      # last: the old behaviour, so the error reads the same
+
+
+def _bounded(fn, seconds, *args, **kwargs):
+    """A provider that never answers must not hold the request: run it, wait, walk away.
+
+    The socket timeouts cover a slow server; they do not cover a stuck DNS lookup or a
+    TLS handshake that stalls. This puts a wall-clock lid on the whole call.
+    """
+    box = {}
+
+    def run():
+        try:
+            box["value"] = fn(*args, **kwargs)
+        except Exception as exc:      # noqa: BLE001  (re-raised on the caller's thread)
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(max(0.1, float(seconds)))
+    if worker.is_alive():
+        raise TimeoutError("the model did not answer within %.1fs" % float(seconds))
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def _pick_ideas(text, by_slug, count, taken=()):
+    """The ideas the reply named that the catalog really has, and why the rest went.
+
+    A slug the catalog does not have is dropped, never passed on: the pipeline renders
+    the catalog idea, so a made-up one would fail at prepare time, after the visitor
+    already pressed the button.
+    """
+    picked, problems = [], []
+    try:
+        data = _json_any(text)
+    except Exception as exc:
+        return picked, ["no JSON in the reply: %s" % exc]
+    for raw in (data.get("ideas") or []):
+        if not isinstance(raw, dict):
+            continue
+        slug = str(raw.get("slug") or "").strip()
+        if slug not in by_slug:
+            problems.append("unknown idea %r" % (slug,))
+            continue
+        if slug in taken or any(p["slug"] == slug for p in picked):
+            continue
+        title = str(raw.get("title") or "").strip()[:40]
+        blurb = str(raw.get("blurb") or "").strip()
+        if not title or not blurb:
+            problems.append("%s: empty title or blurb" % slug)
+            continue
+        picked.append({"slug": slug, "title": title, "blurb": blurb})
+        if len(picked) >= count:
+            break
+    return picked, problems
+
+
+def ideas_for(word, count=3, catalog=None, budget=10.0):
+    """`count` of the pool's own ideas, rewritten in the theme of one word.
+
+    The model writes the words only: each slug it returns must already be in the
+    catalog, because the pipeline renders the catalog idea, not the sentence. When the
+    reply is short or names something we do not have, one repair ask spells out the
+    slugs that are allowed, but only if there is time left in the budget.
+
+    `budget` is wall-clock seconds for the whole call, both providers included: a dead
+    provider must cost the person a few seconds, not two minutes, because the caller
+    has a catalog to fall back on.
+    """
+    word = " ".join(str(word or "").split())[:40]
+    if not word:
+        raise ValueError("لا توجد كلمة.")
+    pool = list(catalog if catalog is not None else _idea_pool())
+    if not pool:
+        raise RuntimeError("لا توجد أفكار في الكتالوج.")
+    by_slug = {i["slug"]: i for i in pool}
+    count = max(1, min(int(count or 3), len(pool)))
+    deadline = time.monotonic() + max(3.0, float(budget))
+
+    def left():
+        return deadline - time.monotonic()
+
+    prompt = _IDEA_PROMPT % (word, _idea_rows(pool), count)
+    # half the budget per provider, so Gemini timing out still leaves OpenRouter a turn
+    per = max(2.0, min(5.0, left() / 2.0))
+    text = _bounded(_chat, left(), [{"role": "user", "content": prompt}],
+                    max_tokens=800, temperature=0.9, timeout=per)
+    picked, problems = _pick_ideas(text, by_slug, count)
+    if len(picked) < count and left() >= 4.0:
+        taken = [p["slug"] for p in picked]
+        left_slugs = [s for s in by_slug if s not in taken]
+        ask = ("%s\n\nجوابك السابق رُفض: %s\nاختر %d من هذه الأسماء فقط: %s\nأعد JSON فقط."
+               % (prompt, "؛ ".join(problems[:4]) or "أفكار ناقصة",
+                  count - len(picked), ", ".join(left_slugs)))
+        try:
+            more, _ = _pick_ideas(
+                _bounded(_chat, max(1.0, left() - 0.5),
+                         [{"role": "user", "content": ask}],
+                         max_tokens=800, temperature=0.7,
+                         timeout=max(2.0, min(5.0, left() - 1.0))),
+                by_slug, count - len(picked), taken)
+            picked.extend(more)
+        except Exception as exc:
+            log.warning("ideas_for repair skipped or failed: %s", exc)
+    if not picked:
+        raise RuntimeError("لم يُعد النموذج فكرة من الكتالوج.")
+    return picked
