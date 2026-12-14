@@ -171,3 +171,26 @@ class StillsTimes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NarrationFromProse(unittest.TestCase):
+    """A model that answers with a paragraph has still written the narration."""
+
+    def test_one_paragraph_becomes_the_lines_the_shots_need(self):
+        from bot import llm
+        para = ("في الميناء منارة لا تنطفئ أبدا. حارسها لم ير قط أبدا. "
+                "وجدت رجلا في الغرفة العليا. لا وجه له، ضوء فقط. قال كنت انتظرك لتشعلها مجددا.")
+        lines = llm._sentences([para], 5)
+        self.assertEqual(len(lines), 5, lines)
+        self.assertTrue(lines[0].startswith("في الميناء"))
+        self.assertTrue(lines[-1].startswith("قال"))
+
+    def test_lines_that_are_already_lines_are_left_alone(self):
+        from bot import llm
+        rows = ["سطر اول كامل هنا", "سطر ثان كامل هنا", "سطر ثالث كامل هنا"]
+        self.assertEqual(llm._sentences(rows, 3), rows)
+
+    def test_a_comma_split_when_there_are_too_few_sentences(self):
+        from bot import llm
+        lines = llm._sentences(["اول، ثاني، ثالث، رابع"], 4)
+        self.assertEqual(len(lines), 4, lines)

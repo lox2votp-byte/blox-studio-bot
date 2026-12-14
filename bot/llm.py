@@ -263,6 +263,30 @@ def _lines_from_text(text, wanted):
     return rows
 
 
+# only sentence ends: the Arabic comma is a pause inside a sentence, and splitting on it
+# turned one line into two and made a five-shot paragraph look like six
+SENTENCE_END = re.compile(r"(?<=[.!?\u061f])\s+")
+
+
+def _sentences(rows, wanted):
+    """Split a paragraph into the lines the shots need.
+
+    The free model answered with one paragraph for five shots, and the whole narration was
+    thrown away for the pool text because one line is not five. A paragraph is still the
+    narration: split on sentence ends first, then on the Arabic comma, and keep the order.
+    """
+    out = list(rows)
+    for splitter in (SENTENCE_END, re.compile(r"(?<=\u060c)\s*")):
+        if len(out) >= wanted:
+            break
+        grown = []
+        for row in out:
+            parts = [x.strip() for x in splitter.split(row) if x.strip()]
+            grown.extend(parts if len(parts) > 1 else [row])
+        out = grown
+    return out
+
+
 def write_lines(idea, beats, seconds):
     """Fresh Modern Standard Arabic narration, one line per shot, same length budget."""
     target = int(round(seconds * config.WORDS_PER_SECOND))
@@ -275,7 +299,8 @@ def write_lines(idea, beats, seconds):
         "القاعدة الثابتة: %s\nالملخص: %s\n"
         "الأسطر الحالية (لا تنسخها، اكتب صياغة جديدة بنفس البنية):\n%s\n\n"
         "الشروط: فصحى فقط بلا دارجة، جمل قصيرة، كل سطر بين 5 و12 كلمة، "
-        "المجموع نحو %d كلمة، آخر سطرين يحملان الكشف والنتيجة، بلا أسماء أعلام جديدة.\n"
+        "المجموع نحو %d كلمة، آخر سطرين يحملان الكشف والنتيجة، بلا أسماء أعلام جديدة، "
+        "بلا تشكيل (اكتب الكلمات بلا حركات).\n"
         "أعد JSON فقط بالشكل: {\"lines\": [\"...\", \"...\"]} بعدد %d سطراً."
     ) % (rule, blurb, shape, target, len(beats))
     try:
@@ -288,9 +313,18 @@ def write_lines(idea, beats, seconds):
             lines = _lines_from_text(answer, len(beats))
             log.info("llm: narration came as plain lines (%d), not JSON", len(lines))
         if len(lines) != len(beats):
-            log.info("llm: %d lines for %d shots, keeping the pool text", len(lines), len(beats))
-            return None
+            # a paragraph is not a failure: split it into the lines the shots need
+            spread = _sentences(lines, len(beats))
+            if len(spread) >= len(beats):
+                spread = spread[:len(beats)]
+                log.info("llm: %d lines for %d shots, split into %d", len(lines), len(beats), len(spread))
+                lines = spread
+            else:
+                log.info("llm: %d lines for %d shots after splitting, keeping the pool text",
+                         len(spread), len(beats))
+                return None
         if any(len(line.split()) < 3 for line in lines):
+            log.info("llm: a line is shorter than three words, keeping the pool text")
             return None
         return lines
     except Exception as exc:

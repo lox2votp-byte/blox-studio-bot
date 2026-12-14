@@ -150,6 +150,9 @@ export const faceOf = (a, dy = 4.7) => V(a.position.x, a.position.y + dy * a.sca
 
 // ---------- captions ----------
 const CAPSTYLE = Object.assign({ en: { font: '800 84px Pop', y: 1318, fill: '#fff59d', stroke: '#0d0a10', lw: 17 }, ar: { font: '400 104px Ar', y: 1330, fill: '#fff59d', stroke: '#0d0a10', lw: 18 } }, CFG.captions || {});
+// the screen shows plain prose: the vocalised line stays untouched for the voice, which
+// needs its marks, but a caption full of harakat is not how Arabic is written
+const plain = s => s.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
 function chunks() {
   const out = [], ar = LANG === 'ar', short = w => w.replace(/[^\p{L}\p{N}]/gu, '').length <= (ar ? 2 : 2);
   let i = 0;
@@ -158,7 +161,7 @@ function chunks() {
     if (ar) { while (short(WD[i][0]) && i + 1 < WD.length) { i++; txt += ' ' + WD[i][0]; } }   // Arabic: a short word joins the next (في، من، يا)
     else { if (i === 0 && WD.length > 1 && short(WD[1][0]) === false && /^in$/i.test(WD[0][0])) { i++; txt += ' ' + WD[i][0]; }
       while (i + 1 < WD.length && short(WD[i + 1][0])) { i++; txt += ' ' + WD[i][0]; } }   // English: a short word joins the previous (for a, it too)
-    out.push([txt, st]); i++;
+    out.push([plain(txt), st]); i++;
   }
   for (let k = 0; k < out.length; k++) out[k][2] = k + 1 < out.length ? out[k + 1][1] : WD.at(-1)[2] + .6;
   return out;
