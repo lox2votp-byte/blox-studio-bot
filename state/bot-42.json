@@ -1,22 +1,93 @@
 {
- "phase": "awaiting",
- "note_id": 487,
- "estimate": 3496.581,
- "frames": 1647,
- "times": [
-  2.42,
-  7.18,
-  16.39,
-  20.24,
-  24.4
- ],
- "lines": [],
- "stills_msgs": [
-  482,
-  483,
-  484,
-  485,
-  486
- ],
- "at": 1797336769.4810688
+ "phase": "done",
+ "video": "/tmp/render-6x95pzvx/job-0042-alism/job-0042-alism.mp4",
+ "sheet": "/tmp/render-6x95pzvx/job-0042-alism/check/final.jpg",
+ "meta": {
+  "title": "الاسم — قبر واحد في هذه المقبرة بلا اسم",
+  "description": "المكان: مقبرة على الجرف. القاعدة: قبر واحد بلا اسم. ما يحدث: يظهر اسمك عليه. فيلم قصير 27 ثانية داخل cliffCemetery، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": "#الاسم #قصص_قصيرة #رعب #3D #shorts",
+  "measured": {
+   "seconds": 27.45,
+   "width": 1080,
+   "height": 1920,
+   "mb": 11.53,
+   "frames": 1647,
+   "min_luma": 45.53,
+   "below": 0,
+   "black_gaps": [],
+   "motion_fps": 20,
+   "film_fps": 60,
+   "motion_frames": 548,
+   "motion": 3.26,
+   "motion_min": 0.01,
+   "motion_norm": 3.47,
+   "motion_norm_min": 0.01,
+   "luma": 86.7,
+   "shots": [
+    {
+     "shot": 1,
+     "start": 0.12,
+     "end": 4.71,
+     "motion": 1.87,
+     "motion_min": 0.16,
+     "motion_norm": 1.99,
+     "luma": 76.6
+    },
+    {
+     "shot": 2,
+     "start": 5.01,
+     "end": 9.35,
+     "motion": 3.32,
+     "motion_min": 0.87,
+     "motion_norm": 3.52,
+     "luma": 78.3
+    },
+    {
+     "shot": 3,
+     "start": 9.65,
+     "end": 14.29,
+     "motion": 2.73,
+     "motion_min": 0.09,
+     "motion_norm": 2.93,
+     "luma": 57.2
+    },
+    {
+     "shot": 4,
+     "start": 14.59,
+     "end": 18.19,
+     "motion": 3.2,
+     "motion_min": 0.23,
+     "motion_norm": 3.39,
+     "luma": 109.4
+    },
+    {
+     "shot": 5,
+     "start": 18.49,
+     "end": 22.0,
+     "motion": 8.18,
+     "motion_min": 0.38,
+     "motion_norm": 8.74,
+     "luma": 58.9
+    },
+    {
+     "shot": 6,
+     "start": 22.3,
+     "end": 26.5,
+     "motion": 2.75,
+     "motion_min": 0.18,
+     "motion_norm": 2.93,
+     "luma": 133.6
+    }
+   ],
+   "still_shots": [],
+   "ok_luma": true,
+   "ok_motion": true,
+   "ok": true
+  },
+  "fps": 60,
+  "beats": 6,
+  "engine": "Charon",
+  "voice": "ar-AE-FatimaNeural"
+ },
+ "at": 1797342774.7544844
 }
