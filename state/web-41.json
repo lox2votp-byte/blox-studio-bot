@@ -1,59 +1,6 @@
 {
- "phase": "preview",
- "note_id": null,
- "estimate": 3110.766,
- "frames": 998,
- "times": [
-  2.71,
-  5.43,
-  8.14,
-  10.86,
-  13.57
- ],
- "lines": [],
- "stills_msgs": [],
- "at": 1797290110.3144445,
- "site": true,
- "stills": [
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/41/stills/t_2.71.jpg",
-   "status": 200,
-   "bytes": 85122,
-   "sha256": "f7dc188c75cce8ed4746fdfc75d2d462bfaea7d1d09d348ccb4f74a6a595fb59",
-   "reply": "{\"ok\": true, \"job\": 41, \"still\": \"t_2.71.jpg\"}",
-   "name": "t_2.71.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/41/stills/t_5.43.jpg",
-   "status": 200,
-   "bytes": 85058,
-   "sha256": "9bbe669f20fbad7554e2a6a7c543191b1655d8f14bc81828ee2cb59fd3a6650a",
-   "reply": "{\"ok\": true, \"job\": 41, \"still\": \"t_5.43.jpg\"}",
-   "name": "t_5.43.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/41/stills/t_8.14.jpg",
-   "status": 200,
-   "bytes": 65250,
-   "sha256": "e320cef6ce93eebaf6ff3f6239d3f4d5ecb2c3f312e2df5d05598f34f4a01e97",
-   "reply": "{\"ok\": true, \"job\": 41, \"still\": \"t_8.14.jpg\"}",
-   "name": "t_8.14.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/41/stills/t_10.86.jpg",
-   "status": 200,
-   "bytes": 26328,
-   "sha256": "14587c8918cad80d9f0ee5cbbc3da39748784450ac9f12022cf1623dd0b8b587",
-   "reply": "{\"ok\": true, \"job\": 41, \"still\": \"t_10.86.jpg\"}",
-   "name": "t_10.86.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/41/stills/t_13.57.jpg",
-   "status": 200,
-   "bytes": 80604,
-   "sha256": "10b263be9856cd0882436e344d7511ef933c618ed8293f3a99deb7670d3b8664",
-   "reply": "{\"ok\": true, \"job\": 41, \"still\": \"t_13.57.jpg\"}",
-   "name": "t_13.57.jpg"
-  }
- ]
+ "phase": "failed",
+ "error": "لم يجتز الفيديو الفحص: أدنى سطوع 16.49 (الحد 30)، 205 إطاراً تحت الحد، فواصل سوداء [[6.12, 6.58], [10.25, 11.0]]",
+ "at": 1797331833.4604332,
+ "site": true
 }
