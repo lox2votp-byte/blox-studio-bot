@@ -1,0 +1,59 @@
+{
+ "phase": "preview",
+ "note_id": null,
+ "estimate": 2547.688,
+ "frames": 1144,
+ "times": [
+  3.12,
+  6.24,
+  9.36,
+  12.47,
+  15.59
+ ],
+ "lines": [],
+ "stills_msgs": [],
+ "at": 1797424667.6900961,
+ "site": true,
+ "stills": [
+  {
+   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_3.12.jpg",
+   "status": 200,
+   "bytes": 149518,
+   "sha256": "5139475b92a35f3540787ae700cc6bd8907c944eb87f8732ce002e573d32f5c4",
+   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_3.12.jpg\"}",
+   "name": "t_3.12.jpg"
+  },
+  {
+   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_6.24.jpg",
+   "status": 200,
+   "bytes": 115140,
+   "sha256": "2547fa6bbb76b81d0d4de23ffa77c6bce5c70743c406b1effe05f8a86eda830c",
+   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_6.24.jpg\"}",
+   "name": "t_6.24.jpg"
+  },
+  {
+   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_9.36.jpg",
+   "status": 200,
+   "bytes": 111029,
+   "sha256": "753db0e3b2edb54f00f6829d9d5a86359617f7d2fbd3d542875bd895626c51c6",
+   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_9.36.jpg\"}",
+   "name": "t_9.36.jpg"
+  },
+  {
+   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_12.47.jpg",
+   "status": 200,
+   "bytes": 49889,
+   "sha256": "4088b13520a615cc8aa73d93c8949793c34cffad05ee90e2893d277fd56b9a67",
+   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_12.47.jpg\"}",
+   "name": "t_12.47.jpg"
+  },
+  {
+   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_15.59.jpg",
+   "status": 200,
+   "bytes": 118628,
+   "sha256": "504f3e944001fd1a271c6c4784f6b318bc78c4fdb63ecd944d8c659380dfc652",
+   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_15.59.jpg\"}",
+   "name": "t_15.59.jpg"
+  }
+ ]
+}
