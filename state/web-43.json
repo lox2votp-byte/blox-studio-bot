@@ -1,59 +1,74 @@
 {
- "phase": "preview",
- "note_id": null,
- "estimate": 2547.688,
- "frames": 1144,
- "times": [
-  3.12,
-  6.24,
-  9.36,
-  12.47,
-  15.59
- ],
- "lines": [],
- "stills_msgs": [],
- "at": 1797424667.6900961,
+ "phase": "done",
+ "video": "",
+ "sheet": "",
+ "meta": {
+  "title": "المحطة — هذا المصعد يتوقف مرة كل ليلة في محطة لا يعرفها أحد",
+  "description": "المكان: مصعد التلفريك. القاعدة: توقف خامس في محطة مجهولة. ما يحدث: هناك من ينتظرك بلافتة. فيلم قصير 19 ثانية داخل cablehouse، بصوت راوٍ واحد وبلا موسيقى.",
+  "hashtags": "#المحطة #قصص_قصيرة #رعب #3D #shorts",
+  "measured": {
+   "seconds": 19.07,
+   "width": 1080,
+   "height": 1920,
+   "mb": 8.43,
+   "frames": 1144,
+   "min_luma": 39.82,
+   "below": 0,
+   "black_gaps": [],
+   "motion_fps": 20,
+   "film_fps": 60,
+   "motion_frames": 380,
+   "motion": 3.13,
+   "motion_min": 0.07,
+   "motion_norm": 3.38,
+   "motion_norm_min": 0.08,
+   "luma": 78.5,
+   "shots": [
+    {
+     "shot": 1,
+     "start": 0.12,
+     "end": 5.54,
+     "motion": 2.34,
+     "motion_min": 0.4,
+     "motion_norm": 2.5,
+     "luma": 72.1
+    },
+    {
+     "shot": 2,
+     "start": 5.84,
+     "end": 11.22,
+     "motion": 3.12,
+     "motion_min": 1.0,
+     "motion_norm": 3.38,
+     "luma": 46.3
+    },
+    {
+     "shot": 3,
+     "start": 11.52,
+     "end": 18.11,
+     "motion": 4.48,
+     "motion_min": 0.27,
+     "motion_norm": 4.82,
+     "luma": 108.1
+    }
+   ],
+   "still_shots": [],
+   "ok_luma": true,
+   "ok_motion": true,
+   "ok": true
+  },
+  "fps": 60,
+  "beats": 3,
+  "engine": "Orus",
+  "voice": "ar-AE-FatimaNeural"
+ },
+ "at": 1797427838.898138,
  "site": true,
- "stills": [
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_3.12.jpg",
-   "status": 200,
-   "bytes": 149518,
-   "sha256": "5139475b92a35f3540787ae700cc6bd8907c944eb87f8732ce002e573d32f5c4",
-   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_3.12.jpg\"}",
-   "name": "t_3.12.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_6.24.jpg",
-   "status": 200,
-   "bytes": 115140,
-   "sha256": "2547fa6bbb76b81d0d4de23ffa77c6bce5c70743c406b1effe05f8a86eda830c",
-   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_6.24.jpg\"}",
-   "name": "t_6.24.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_9.36.jpg",
-   "status": 200,
-   "bytes": 111029,
-   "sha256": "753db0e3b2edb54f00f6829d9d5a86359617f7d2fbd3d542875bd895626c51c6",
-   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_9.36.jpg\"}",
-   "name": "t_9.36.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_12.47.jpg",
-   "status": 200,
-   "bytes": 49889,
-   "sha256": "4088b13520a615cc8aa73d93c8949793c34cffad05ee90e2893d277fd56b9a67",
-   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_12.47.jpg\"}",
-   "name": "t_12.47.jpg"
-  },
-  {
-   "url": "https://blox-studio-bot.fadehost.app/api/render/43/stills/t_15.59.jpg",
-   "status": 200,
-   "bytes": 118628,
-   "sha256": "504f3e944001fd1a271c6c4784f6b318bc78c4fdb63ecd944d8c659380dfc652",
-   "reply": "{\"ok\": true, \"job\": 43, \"still\": \"t_15.59.jpg\"}",
-   "name": "t_15.59.jpg"
-  }
- ]
+ "film": {
+  "url": "https://blox-studio-bot.fadehost.app/api/render/43/film",
+  "status": 200,
+  "bytes": 8838004,
+  "sha256": "7b1d12670d749fd809d4691be2781da1d45ccf51bf5775ffe4a3a8ec7d280ea5",
+  "reply": "{\"ok\": true, \"job\": 43}"
+ }
 }
